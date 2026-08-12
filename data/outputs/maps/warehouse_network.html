@@ -1,0 +1,1375 @@
+<!DOCTYPE html>
+<html>
+<head>
+    
+    <meta http-equiv="content-type" content="text/html; charset=UTF-8" />
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.js"></script>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Leaflet.awesome-markers/2.0.2/leaflet.awesome-markers.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.2/dist/css/bootstrap.min.css"/>
+    <link rel="stylesheet" href="https://netdna.bootstrapcdn.com/bootstrap/3.0.0/css/bootstrap-glyphicons.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.2.0/css/all.min.css"/>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/Leaflet.awesome-markers/2.0.2/leaflet.awesome-markers.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/python-visualization/folium/folium/templates/leaflet.awesome.rotate.min.css"/>
+    
+            <meta name="viewport" content="width=device-width,
+                initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+            <style>
+                #map_6cb3b065783d6023d0c4570e0207f35a {
+                    position: relative;
+                    width: 100.0%;
+                    height: 100.0%;
+                    left: 0.0%;
+                    top: 0.0%;
+                }
+                .leaflet-container { font-size: 1rem; }
+            </style>
+
+            <style>html, body {
+                width: 100%;
+                height: 100%;
+                margin: 0;
+                padding: 0;
+            }
+            </style>
+
+            <style>#map {
+                position:absolute;
+                top:0;
+                bottom:0;
+                right:0;
+                left:0;
+                }
+            </style>
+
+            <script>
+                L_NO_TOUCH = false;
+                L_DISABLE_3D = false;
+            </script>
+
+        
+</head>
+<body>
+    
+    
+            <div class="folium-map" id="map_6cb3b065783d6023d0c4570e0207f35a" ></div>
+        
+</body>
+<script>
+    
+    
+            var map_6cb3b065783d6023d0c4570e0207f35a = L.map(
+                "map_6cb3b065783d6023d0c4570e0207f35a",
+                {
+                    center: [39.98781749615385, 29.24265776923077],
+                    crs: L.CRS.EPSG3857,
+                    ...{
+  "zoom": 7,
+  "zoomControl": true,
+  "preferCanvas": false,
+}
+
+                }
+            );
+
+            
+
+        
+    
+            var tile_layer_d3b4877c5840c06724f13ccf949b6977 = L.tileLayer(
+                "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+                {
+  "minZoom": 0,
+  "maxZoom": 19,
+  "maxNativeZoom": 19,
+  "noWrap": false,
+  "attribution": "\u0026copy; \u003ca href=\"https://www.openstreetmap.org/copyright\"\u003eOpenStreetMap\u003c/a\u003e contributors",
+  "subdomains": "abc",
+  "detectRetina": false,
+  "tms": false,
+  "opacity": 1,
+}
+
+            );
+        
+    
+            tile_layer_d3b4877c5840c06724f13ccf949b6977.addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var tile_layer_e36d71620b7d3c23d517011ec9850bc2 = L.tileLayer(
+                "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+                {
+  "minZoom": 0,
+  "maxZoom": 19,
+  "maxNativeZoom": 19,
+  "noWrap": false,
+  "attribution": "\u0026copy; \u003ca href=\"https://www.openstreetmap.org/copyright\"\u003eOpenStreetMap\u003c/a\u003e contributors",
+  "subdomains": "abc",
+  "detectRetina": false,
+  "tms": false,
+  "opacity": 1,
+}
+
+            );
+        
+    
+            tile_layer_e36d71620b7d3c23d517011ec9850bc2.addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var marker_c84e5e7859e276332bf8e318af14223b = L.marker(
+                [40.0983258, 29.4964836],
+                {
+}
+            ).addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var icon_2247b3d76f7e11da9557e7c3d9ddc29d = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "darkred",
+  "iconColor": "white",
+  "icon": "industry",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_7676e4beffdd719d574168ddf6ba1ba2 = L.popup({
+  "maxWidth": 320,
+});
+
+        
+            
+                var html_ade184c684e0f23d294814fc7e43ff56 = $(`<div id="html_ade184c684e0f23d294814fc7e43ff56" style="width: 100.0%; height: 100.0%;"><b>W001</b> Özdilekteyim İnegöl Yeni Lojistik Üssü<br>type: HUB<br></div>`)[0];
+                popup_7676e4beffdd719d574168ddf6ba1ba2.setContent(html_ade184c684e0f23d294814fc7e43ff56);
+            
+        
+
+        marker_c84e5e7859e276332bf8e318af14223b.bindPopup(popup_7676e4beffdd719d574168ddf6ba1ba2)
+        ;
+
+        
+    
+    
+            marker_c84e5e7859e276332bf8e318af14223b.bindTooltip(
+                `<div>
+                     W001 (HUB)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_c84e5e7859e276332bf8e318af14223b.setIcon(icon_2247b3d76f7e11da9557e7c3d9ddc29d);
+            
+    
+            var marker_66a185c2a072513d93604ba253ee73ee = L.marker(
+                [40.1982203, 29.0612098],
+                {
+}
+            ).addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var icon_7aa7c02dd0a70a6e3e082042193fd366 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "darkred",
+  "iconColor": "white",
+  "icon": "industry",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_5242baad6da2284941fcb891b96942bb = L.popup({
+  "maxWidth": 320,
+});
+
+        
+            
+                var html_efc9a4a272a4104844e7b8830a7add40 = $(`<div id="html_efc9a4a272a4104844e7b8830a7add40" style="width: 100.0%; height: 100.0%;"><b>W002</b> Özdilek Holding Merkez Lojistik Deposu<br>type: HUB<br></div>`)[0];
+                popup_5242baad6da2284941fcb891b96942bb.setContent(html_efc9a4a272a4104844e7b8830a7add40);
+            
+        
+
+        marker_66a185c2a072513d93604ba253ee73ee.bindPopup(popup_5242baad6da2284941fcb891b96942bb)
+        ;
+
+        
+    
+    
+            marker_66a185c2a072513d93604ba253ee73ee.bindTooltip(
+                `<div>
+                     W002 (HUB)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_66a185c2a072513d93604ba253ee73ee.setIcon(icon_7aa7c02dd0a70a6e3e082042193fd366);
+            
+    
+            var marker_ed295b1f5de3f8b908fe119c3742cdf9 = L.marker(
+                [40.6645227, 29.3229213],
+                {
+}
+            ).addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var icon_04a68d356ecec3761da7854587c0a5f7 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "darkred",
+  "iconColor": "white",
+  "icon": "industry",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_b3b25a02de55c6d147a7426dcc61d65f = L.popup({
+  "maxWidth": 320,
+});
+
+        
+            
+                var html_78decce05a6d2564c15007d82b385107 = $(`<div id="html_78decce05a6d2564c15007d82b385107" style="width: 100.0%; height: 100.0%;"><b>W003</b> Özdilek Yalova Bölgesel Lojistik Deposu<br>type: HUB<br></div>`)[0];
+                popup_b3b25a02de55c6d147a7426dcc61d65f.setContent(html_78decce05a6d2564c15007d82b385107);
+            
+        
+
+        marker_ed295b1f5de3f8b908fe119c3742cdf9.bindPopup(popup_b3b25a02de55c6d147a7426dcc61d65f)
+        ;
+
+        
+    
+    
+            marker_ed295b1f5de3f8b908fe119c3742cdf9.bindTooltip(
+                `<div>
+                     W003 (HUB)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_ed295b1f5de3f8b908fe119c3742cdf9.setIcon(icon_04a68d356ecec3761da7854587c0a5f7);
+            
+    
+            var marker_46b89c99a7d703daa31cb51f4ae7e95a = L.marker(
+                [41.0637891, 28.9831642],
+                {
+}
+            ).addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var icon_faba9336258a510bcf91007db8a6ac0e = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "building",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_e4356de3ea57316d24b90730aa1182fa = L.popup({
+  "maxWidth": 320,
+});
+
+        
+            
+                var html_4d5ba319af2b39d2418b00faa6773b68 = $(`<div id="html_4d5ba319af2b39d2418b00faa6773b68" style="width: 100.0%; height: 100.0%;"><b>W004</b> ÖzdilekPark İstanbul AVM Deposu<br>type: SATELLITE<br></div>`)[0];
+                popup_e4356de3ea57316d24b90730aa1182fa.setContent(html_4d5ba319af2b39d2418b00faa6773b68);
+            
+        
+
+        marker_46b89c99a7d703daa31cb51f4ae7e95a.bindPopup(popup_e4356de3ea57316d24b90730aa1182fa)
+        ;
+
+        
+    
+    
+            marker_46b89c99a7d703daa31cb51f4ae7e95a.bindTooltip(
+                `<div>
+                     W004 (SATELLITE)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_46b89c99a7d703daa31cb51f4ae7e95a.setIcon(icon_faba9336258a510bcf91007db8a6ac0e);
+            
+    
+            var marker_7eb33491bdc807323416e17a8d56ba66 = L.marker(
+                [36.9176296, 30.7149914],
+                {
+}
+            ).addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var icon_de791fcb8dda9dc73ebc6963e09e5642 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "building",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_fbcb00e73c6de53883069c41a1123c4b = L.popup({
+  "maxWidth": 320,
+});
+
+        
+            
+                var html_e6b91d3fec6114aa266faaf225e3a2a4 = $(`<div id="html_e6b91d3fec6114aa266faaf225e3a2a4" style="width: 100.0%; height: 100.0%;"><b>W005</b> ÖzdilekPark Antalya AVM Deposu<br>type: SATELLITE<br></div>`)[0];
+                popup_fbcb00e73c6de53883069c41a1123c4b.setContent(html_e6b91d3fec6114aa266faaf225e3a2a4);
+            
+        
+
+        marker_7eb33491bdc807323416e17a8d56ba66.bindPopup(popup_fbcb00e73c6de53883069c41a1123c4b)
+        ;
+
+        
+    
+    
+            marker_7eb33491bdc807323416e17a8d56ba66.bindTooltip(
+                `<div>
+                     W005 (SATELLITE)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_7eb33491bdc807323416e17a8d56ba66.setIcon(icon_de791fcb8dda9dc73ebc6963e09e5642);
+            
+    
+            var marker_8b69292ab4b4340af2d0dc9dfd070d9f = L.marker(
+                [40.2169975, 28.9847907],
+                {
+}
+            ).addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var icon_553df82a2544b18436256cd944fa815f = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "building",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_589305f21c1cd0562a424a00a3c57cd0 = L.popup({
+  "maxWidth": 320,
+});
+
+        
+            
+                var html_1c483f5120aba7e0312178b40dbdfc11 = $(`<div id="html_1c483f5120aba7e0312178b40dbdfc11" style="width: 100.0%; height: 100.0%;"><b>W006</b> ÖzdilekPark Bursa Nilüfer AVM Deposu<br>type: SATELLITE<br></div>`)[0];
+                popup_589305f21c1cd0562a424a00a3c57cd0.setContent(html_1c483f5120aba7e0312178b40dbdfc11);
+            
+        
+
+        marker_8b69292ab4b4340af2d0dc9dfd070d9f.bindPopup(popup_589305f21c1cd0562a424a00a3c57cd0)
+        ;
+
+        
+    
+    
+            marker_8b69292ab4b4340af2d0dc9dfd070d9f.bindTooltip(
+                `<div>
+                     W006 (SATELLITE)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_8b69292ab4b4340af2d0dc9dfd070d9f.setIcon(icon_553df82a2544b18436256cd944fa815f);
+            
+    
+            var marker_7e0408dc7526220603da5b4d8b956d7e = L.marker(
+                [40.1982203, 29.0612098],
+                {
+}
+            ).addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var icon_bf4281b7974c0a389c1255af00f48f11 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "building",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_288229a2e1cee9c0678a8c609f3f813d = L.popup({
+  "maxWidth": 320,
+});
+
+        
+            
+                var html_3a1efda7b4e8daa9082c3255b53a0f05 = $(`<div id="html_3a1efda7b4e8daa9082c3255b53a0f05" style="width: 100.0%; height: 100.0%;"><b>W007</b> ÖzdilekPark Bursa Geçit AVM Deposu<br>type: SATELLITE<br></div>`)[0];
+                popup_288229a2e1cee9c0678a8c609f3f813d.setContent(html_3a1efda7b4e8daa9082c3255b53a0f05);
+            
+        
+
+        marker_7e0408dc7526220603da5b4d8b956d7e.bindPopup(popup_288229a2e1cee9c0678a8c609f3f813d)
+        ;
+
+        
+    
+    
+            marker_7e0408dc7526220603da5b4d8b956d7e.bindTooltip(
+                `<div>
+                     W007 (SATELLITE)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_7e0408dc7526220603da5b4d8b956d7e.setIcon(icon_bf4281b7974c0a389c1255af00f48f11);
+            
+    
+            var marker_fc2b2b7ff91aa4e2aed52dced07ca971 = L.marker(
+                [38.3953128, 27.05787],
+                {
+}
+            ).addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var icon_7964064546a5005ca14a596939eb9fa2 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "building",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_0fbcb54a1b4baf80a7f30530b521f3d1 = L.popup({
+  "maxWidth": 320,
+});
+
+        
+            
+                var html_e2a49f56c4786e1a2132dd2390d82580 = $(`<div id="html_e2a49f56c4786e1a2132dd2390d82580" style="width: 100.0%; height: 100.0%;"><b>W008</b> Özdilek İzmir AVM Deposu<br>type: SATELLITE<br></div>`)[0];
+                popup_0fbcb54a1b4baf80a7f30530b521f3d1.setContent(html_e2a49f56c4786e1a2132dd2390d82580);
+            
+        
+
+        marker_fc2b2b7ff91aa4e2aed52dced07ca971.bindPopup(popup_0fbcb54a1b4baf80a7f30530b521f3d1)
+        ;
+
+        
+    
+    
+            marker_fc2b2b7ff91aa4e2aed52dced07ca971.bindTooltip(
+                `<div>
+                     W008 (SATELLITE)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_fc2b2b7ff91aa4e2aed52dced07ca971.setIcon(icon_7964064546a5005ca14a596939eb9fa2);
+            
+    
+            var marker_7ccc975e88c4a697dbbf13981f089b6f = L.marker(
+                [39.7809893, 30.5140549],
+                {
+}
+            ).addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var icon_c328e63a1f4ada9e06957af86d7a7911 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "building",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_0283f8fbc23310d57f02742551bc6a79 = L.popup({
+  "maxWidth": 320,
+});
+
+        
+            
+                var html_47b2fbc0c9edda553d17eb8b325dad22 = $(`<div id="html_47b2fbc0c9edda553d17eb8b325dad22" style="width: 100.0%; height: 100.0%;"><b>W009</b> Özdilek Eskişehir AVM Deposu<br>type: SATELLITE<br></div>`)[0];
+                popup_0283f8fbc23310d57f02742551bc6a79.setContent(html_47b2fbc0c9edda553d17eb8b325dad22);
+            
+        
+
+        marker_7ccc975e88c4a697dbbf13981f089b6f.bindPopup(popup_0283f8fbc23310d57f02742551bc6a79)
+        ;
+
+        
+    
+    
+            marker_7ccc975e88c4a697dbbf13981f089b6f.bindTooltip(
+                `<div>
+                     W009 (SATELLITE)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_7ccc975e88c4a697dbbf13981f089b6f.setIcon(icon_c328e63a1f4ada9e06957af86d7a7911);
+            
+    
+            var marker_28bff80979c2bdfe7d373a2e550a7ada = L.marker(
+                [40.7129276, 29.9286975],
+                {
+}
+            ).addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var icon_73be80143cce509b906fea35eac44f95 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "building",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_453b974f7b69f9900a04d2edd18370f8 = L.popup({
+  "maxWidth": 320,
+});
+
+        
+            
+                var html_2516f25efa1d723004516a1978ec44d9 = $(`<div id="html_2516f25efa1d723004516a1978ec44d9" style="width: 100.0%; height: 100.0%;"><b>W010</b> Özdilek Kocaeli AVM Deposu<br>type: SATELLITE<br></div>`)[0];
+                popup_453b974f7b69f9900a04d2edd18370f8.setContent(html_2516f25efa1d723004516a1978ec44d9);
+            
+        
+
+        marker_28bff80979c2bdfe7d373a2e550a7ada.bindPopup(popup_453b974f7b69f9900a04d2edd18370f8)
+        ;
+
+        
+    
+    
+            marker_28bff80979c2bdfe7d373a2e550a7ada.bindTooltip(
+                `<div>
+                     W010 (SATELLITE)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_28bff80979c2bdfe7d373a2e550a7ada.setIcon(icon_73be80143cce509b906fea35eac44f95);
+            
+    
+            var marker_b63ad34b9c9cda0233547c2d554754ea = L.marker(
+                [38.7568597, 30.5387044],
+                {
+}
+            ).addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var icon_16df5dd7ce08f4cdf5d4afa639585e69 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "building",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_b0d47c784ed4a915be4b086ba67feee5 = L.popup({
+  "maxWidth": 320,
+});
+
+        
+            
+                var html_08010e9e8089688e2db8ce99ec69990a = $(`<div id="html_08010e9e8089688e2db8ce99ec69990a" style="width: 100.0%; height: 100.0%;"><b>W011</b> Özdilek Afyonkarahisar AVM Deposu<br>type: SATELLITE<br></div>`)[0];
+                popup_b0d47c784ed4a915be4b086ba67feee5.setContent(html_08010e9e8089688e2db8ce99ec69990a);
+            
+        
+
+        marker_b63ad34b9c9cda0233547c2d554754ea.bindPopup(popup_b0d47c784ed4a915be4b086ba67feee5)
+        ;
+
+        
+    
+    
+            marker_b63ad34b9c9cda0233547c2d554754ea.bindTooltip(
+                `<div>
+                     W011 (SATELLITE)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_b63ad34b9c9cda0233547c2d554754ea.setIcon(icon_16df5dd7ce08f4cdf5d4afa639585e69);
+            
+    
+            var marker_1ae844be1b7f32f7141c69c0728c6a00 = L.marker(
+                [40.7332953, 31.6110479],
+                {
+}
+            ).addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var icon_2d1f89164c219ce36eb7bc6d7fb75153 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "building",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_7b52bbef367d47c772469b995785760c = L.popup({
+  "maxWidth": 320,
+});
+
+        
+            
+                var html_4037a2362485c8ee397541306f8af8de = $(`<div id="html_4037a2362485c8ee397541306f8af8de" style="width: 100.0%; height: 100.0%;"><b>W012</b> Özdilek Bolu AVM Deposu<br>type: SATELLITE<br></div>`)[0];
+                popup_7b52bbef367d47c772469b995785760c.setContent(html_4037a2362485c8ee397541306f8af8de);
+            
+        
+
+        marker_1ae844be1b7f32f7141c69c0728c6a00.bindPopup(popup_7b52bbef367d47c772469b995785760c)
+        ;
+
+        
+    
+    
+            marker_1ae844be1b7f32f7141c69c0728c6a00.bindTooltip(
+                `<div>
+                     W012 (SATELLITE)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_1ae844be1b7f32f7141c69c0728c6a00.setIcon(icon_2d1f89164c219ce36eb7bc6d7fb75153);
+            
+    
+            var marker_1690e5aaef8a47762eb0e22b32ea18b2 = L.marker(
+                [38.6740401, 29.4058419],
+                {
+}
+            ).addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var icon_147ddc36cf665cb7c7bda724ebd78bc9 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "building",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_640eb3d8d866ccc5547ae3efb9c9af32 = L.popup({
+  "maxWidth": 320,
+});
+
+        
+            
+                var html_acccfdbc8c7b299bf4d329c7075d1ff1 = $(`<div id="html_acccfdbc8c7b299bf4d329c7075d1ff1" style="width: 100.0%; height: 100.0%;"><b>W013</b> Özdilek Uşak AVM Deposu<br>type: SATELLITE<br></div>`)[0];
+                popup_640eb3d8d866ccc5547ae3efb9c9af32.setContent(html_acccfdbc8c7b299bf4d329c7075d1ff1);
+            
+        
+
+        marker_1690e5aaef8a47762eb0e22b32ea18b2.bindPopup(popup_640eb3d8d866ccc5547ae3efb9c9af32)
+        ;
+
+        
+    
+    
+            marker_1690e5aaef8a47762eb0e22b32ea18b2.bindTooltip(
+                `<div>
+                     W013 (SATELLITE)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_1690e5aaef8a47762eb0e22b32ea18b2.setIcon(icon_147ddc36cf665cb7c7bda724ebd78bc9);
+            
+    
+            var marker_1ac1475b42c52e4cf68b7deae920926e = L.marker(
+                [38.5099987, 27.7071726],
+                {
+}
+            ).addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var icon_4964adec690fe8080ae3195f5d813fbd = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "building",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_2efe4d429847bcc3a8dc67171f1ad89e = L.popup({
+  "maxWidth": 320,
+});
+
+        
+            
+                var html_06938b9c967ac6b7073f4202ac2aa002 = $(`<div id="html_06938b9c967ac6b7073f4202ac2aa002" style="width: 100.0%; height: 100.0%;"><b>W014</b> Özdilek Turgutlu AVM Deposu<br>type: SATELLITE<br></div>`)[0];
+                popup_2efe4d429847bcc3a8dc67171f1ad89e.setContent(html_06938b9c967ac6b7073f4202ac2aa002);
+            
+        
+
+        marker_1ac1475b42c52e4cf68b7deae920926e.bindPopup(popup_2efe4d429847bcc3a8dc67171f1ad89e)
+        ;
+
+        
+    
+    
+            marker_1ac1475b42c52e4cf68b7deae920926e.bindTooltip(
+                `<div>
+                     W014 (SATELLITE)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_1ac1475b42c52e4cf68b7deae920926e.setIcon(icon_4964adec690fe8080ae3195f5d813fbd);
+            
+    
+            var marker_8f665276ca230e282a3b0b1dd09bee02 = L.marker(
+                [40.2169975, 28.9847907],
+                {
+}
+            ).addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var icon_0e671f8b81ebb1be946468c227e7653c = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "building",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_f5fe659e2d8b09fde28967303735b9cc = L.popup({
+  "maxWidth": 320,
+});
+
+        
+            
+                var html_db817d882d021396dfba6b3fb513330e = $(`<div id="html_db817d882d021396dfba6b3fb513330e" style="width: 100.0%; height: 100.0%;"><b>W015</b> Ataevler Hipermarket Deposu<br>type: SATELLITE<br></div>`)[0];
+                popup_f5fe659e2d8b09fde28967303735b9cc.setContent(html_db817d882d021396dfba6b3fb513330e);
+            
+        
+
+        marker_8f665276ca230e282a3b0b1dd09bee02.bindPopup(popup_f5fe659e2d8b09fde28967303735b9cc)
+        ;
+
+        
+    
+    
+            marker_8f665276ca230e282a3b0b1dd09bee02.bindTooltip(
+                `<div>
+                     W015 (SATELLITE)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_8f665276ca230e282a3b0b1dd09bee02.setIcon(icon_0e671f8b81ebb1be946468c227e7653c);
+            
+    
+            var marker_aeae0b5d593a461252c78242f87b6757 = L.marker(
+                [40.2169975, 28.9847907],
+                {
+}
+            ).addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var icon_148bf1ee9eba063004ff4181a0c802b3 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "building",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_7dc34976fef0d028bfd8990991ae28a4 = L.popup({
+  "maxWidth": 320,
+});
+
+        
+            
+                var html_f9b9eb5a94665262e486f301e4fb0f67 = $(`<div id="html_f9b9eb5a94665262e486f301e4fb0f67" style="width: 100.0%; height: 100.0%;"><b>W016</b> Özlüce Hipermarket Deposu<br>type: SATELLITE<br></div>`)[0];
+                popup_7dc34976fef0d028bfd8990991ae28a4.setContent(html_f9b9eb5a94665262e486f301e4fb0f67);
+            
+        
+
+        marker_aeae0b5d593a461252c78242f87b6757.bindPopup(popup_7dc34976fef0d028bfd8990991ae28a4)
+        ;
+
+        
+    
+    
+            marker_aeae0b5d593a461252c78242f87b6757.bindTooltip(
+                `<div>
+                     W016 (SATELLITE)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_aeae0b5d593a461252c78242f87b6757.setIcon(icon_148bf1ee9eba063004ff4181a0c802b3);
+            
+    
+            var marker_b1c75f14c64ca41b1c4dcc88c418893d = L.marker(
+                [40.1866362, 29.128191],
+                {
+}
+            ).addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var icon_69e029de0638ccec32f6f22da9d73110 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "building",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_b4f4babfa04394a1cc4ba12f523c11a1 = L.popup({
+  "maxWidth": 320,
+});
+
+        
+            
+                var html_6a7689239759cb57c02beec9945edf32 = $(`<div id="html_6a7689239759cb57c02beec9945edf32" style="width: 100.0%; height: 100.0%;"><b>W017</b> Kaplıkaya Hipermarket Deposu<br>type: SATELLITE<br></div>`)[0];
+                popup_b4f4babfa04394a1cc4ba12f523c11a1.setContent(html_6a7689239759cb57c02beec9945edf32);
+            
+        
+
+        marker_b1c75f14c64ca41b1c4dcc88c418893d.bindPopup(popup_b4f4babfa04394a1cc4ba12f523c11a1)
+        ;
+
+        
+    
+    
+            marker_b1c75f14c64ca41b1c4dcc88c418893d.bindTooltip(
+                `<div>
+                     W017 (SATELLITE)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_b1c75f14c64ca41b1c4dcc88c418893d.setIcon(icon_69e029de0638ccec32f6f22da9d73110);
+            
+    
+            var marker_0e22e8e626b2178aa550b567b5df75ef = L.marker(
+                [40.3752582, 28.8837929],
+                {
+}
+            ).addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var icon_1ebb5d52e3d7d8e1b567e33826881321 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "building",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_0278ce5a5d12bfab6cd04bf331ad5773 = L.popup({
+  "maxWidth": 320,
+});
+
+        
+            
+                var html_737a134f211be087bf181eba19b1c065 = $(`<div id="html_737a134f211be087bf181eba19b1c065" style="width: 100.0%; height: 100.0%;"><b>W018</b> Mudanya Hipermarket Deposu<br>type: SATELLITE<br></div>`)[0];
+                popup_0278ce5a5d12bfab6cd04bf331ad5773.setContent(html_737a134f211be087bf181eba19b1c065);
+            
+        
+
+        marker_0e22e8e626b2178aa550b567b5df75ef.bindPopup(popup_0278ce5a5d12bfab6cd04bf331ad5773)
+        ;
+
+        
+    
+    
+            marker_0e22e8e626b2178aa550b567b5df75ef.bindTooltip(
+                `<div>
+                     W018 (SATELLITE)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_0e22e8e626b2178aa550b567b5df75ef.setIcon(icon_1ebb5d52e3d7d8e1b567e33826881321);
+            
+    
+            var marker_14ec2974abb88a72a929231ac34a3917 = L.marker(
+                [40.4301652, 29.1570698],
+                {
+}
+            ).addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var icon_39ffae63cdf17f823b4c482bca39c912 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "building",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_d3e1f36f61ea7b9e6b02b51545ee419a = L.popup({
+  "maxWidth": 320,
+});
+
+        
+            
+                var html_f962585ca8b8772cf8317e657429d39b = $(`<div id="html_f962585ca8b8772cf8317e657429d39b" style="width: 100.0%; height: 100.0%;"><b>W019</b> Gemlik Hipermarket Deposu<br>type: SATELLITE<br></div>`)[0];
+                popup_d3e1f36f61ea7b9e6b02b51545ee419a.setContent(html_f962585ca8b8772cf8317e657429d39b);
+            
+        
+
+        marker_14ec2974abb88a72a929231ac34a3917.bindPopup(popup_d3e1f36f61ea7b9e6b02b51545ee419a)
+        ;
+
+        
+    
+    
+            marker_14ec2974abb88a72a929231ac34a3917.bindTooltip(
+                `<div>
+                     W019 (SATELLITE)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_14ec2974abb88a72a929231ac34a3917.setIcon(icon_39ffae63cdf17f823b4c482bca39c912);
+            
+    
+            var marker_ce1e7d7c186f444d8774da027c5f46d7 = L.marker(
+                [40.2175842, 29.1935635],
+                {
+}
+            ).addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var icon_70dfa9f9f25fabb012926065fc7b37e2 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "building",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_f01a33f66c1f5625c6a8f6c055769ff9 = L.popup({
+  "maxWidth": 320,
+});
+
+        
+            
+                var html_e904a53b18981b560243d2f14d8c8a7c = $(`<div id="html_e904a53b18981b560243d2f14d8c8a7c" style="width: 100.0%; height: 100.0%;"><b>W020</b> Gürsu Hipermarket Deposu<br>type: SATELLITE<br></div>`)[0];
+                popup_f01a33f66c1f5625c6a8f6c055769ff9.setContent(html_e904a53b18981b560243d2f14d8c8a7c);
+            
+        
+
+        marker_ce1e7d7c186f444d8774da027c5f46d7.bindPopup(popup_f01a33f66c1f5625c6a8f6c055769ff9)
+        ;
+
+        
+    
+    
+            marker_ce1e7d7c186f444d8774da027c5f46d7.bindTooltip(
+                `<div>
+                     W020 (SATELLITE)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_ce1e7d7c186f444d8774da027c5f46d7.setIcon(icon_70dfa9f9f25fabb012926065fc7b37e2);
+            
+    
+            var marker_c6c3a2275cb9eeb8a28a78dcf933dc23 = L.marker(
+                [37.8471749, 27.8337255],
+                {
+}
+            ).addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var icon_6806882c32a36a0fccc4113c6b5459bd = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "building",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_fa66b47866bd382d42231f3124c77112 = L.popup({
+  "maxWidth": 320,
+});
+
+        
+            
+                var html_db18d419b28bb37a1d3354894b82746b = $(`<div id="html_db18d419b28bb37a1d3354894b82746b" style="width: 100.0%; height: 100.0%;"><b>W021</b> Aydın Ops Mall Departman Deposu<br>type: SATELLITE<br></div>`)[0];
+                popup_fa66b47866bd382d42231f3124c77112.setContent(html_db18d419b28bb37a1d3354894b82746b);
+            
+        
+
+        marker_c6c3a2275cb9eeb8a28a78dcf933dc23.bindPopup(popup_fa66b47866bd382d42231f3124c77112)
+        ;
+
+        
+    
+    
+            marker_c6c3a2275cb9eeb8a28a78dcf933dc23.bindTooltip(
+                `<div>
+                     W021 (SATELLITE)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_c6c3a2275cb9eeb8a28a78dcf933dc23.setIcon(icon_6806882c32a36a0fccc4113c6b5459bd);
+            
+    
+            var marker_6770648c2b9e2e40cc42e887806ca923 = L.marker(
+                [41.2862482, 27.999468],
+                {
+}
+            ).addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var icon_8a8435c479ed44cb5ec282b63a2b9e87 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "building",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_6313acbe5c47687a7c51895e3ed2d1f0 = L.popup({
+  "maxWidth": 320,
+});
+
+        
+            
+                var html_7afa29e089b62b3f7ef6f580b4effc57 = $(`<div id="html_7afa29e089b62b3f7ef6f580b4effc57" style="width: 100.0%; height: 100.0%;"><b>W022</b> Tekirdağ Çerkezköy Center Deposu<br>type: SATELLITE<br></div>`)[0];
+                popup_6313acbe5c47687a7c51895e3ed2d1f0.setContent(html_7afa29e089b62b3f7ef6f580b4effc57);
+            
+        
+
+        marker_6770648c2b9e2e40cc42e887806ca923.bindPopup(popup_6313acbe5c47687a7c51895e3ed2d1f0)
+        ;
+
+        
+    
+    
+            marker_6770648c2b9e2e40cc42e887806ca923.bindTooltip(
+                `<div>
+                     W022 (SATELLITE)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_6770648c2b9e2e40cc42e887806ca923.setIcon(icon_8a8435c479ed44cb5ec282b63a2b9e87);
+            
+    
+            var marker_26b8d4896c77edc07ff5faba8b155e4a = L.marker(
+                [41.0342862, 28.6801113],
+                {
+}
+            ).addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var icon_2334ebca932a60688e2709a37295d631 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "building",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_c82dc81eff82577f805dc73bf9e131eb = L.popup({
+  "maxWidth": 320,
+});
+
+        
+            
+                var html_aa03b3bc529706fb2921e01c9da47e6a = $(`<div id="html_aa03b3bc529706fb2921e01c9da47e6a" style="width: 100.0%; height: 100.0%;"><b>W023</b> Özdilek Torium Mağaza Deposu<br>type: SATELLITE<br></div>`)[0];
+                popup_c82dc81eff82577f805dc73bf9e131eb.setContent(html_aa03b3bc529706fb2921e01c9da47e6a);
+            
+        
+
+        marker_26b8d4896c77edc07ff5faba8b155e4a.bindPopup(popup_c82dc81eff82577f805dc73bf9e131eb)
+        ;
+
+        
+    
+    
+            marker_26b8d4896c77edc07ff5faba8b155e4a.bindTooltip(
+                `<div>
+                     W023 (SATELLITE)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_26b8d4896c77edc07ff5faba8b155e4a.setIcon(icon_2334ebca932a60688e2709a37295d631);
+            
+    
+            var marker_7321121094c38692d1c5bf0d7233c9bd = L.marker(
+                [40.8391531, 31.1595361],
+                {
+}
+            ).addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var icon_293726da4a675728fec06b125d7ba4e9 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "building",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_4be55a55f5e4d4e545faf458df235b9b = L.popup({
+  "maxWidth": 320,
+});
+
+        
+            
+                var html_bc874531bbb7b84b8a292696805c27b7 = $(`<div id="html_bc874531bbb7b84b8a292696805c27b7" style="width: 100.0%; height: 100.0%;"><b>W024</b> Özdilek Düzce Mağaza Deposu<br>type: SATELLITE<br></div>`)[0];
+                popup_4be55a55f5e4d4e545faf458df235b9b.setContent(html_bc874531bbb7b84b8a292696805c27b7);
+            
+        
+
+        marker_7321121094c38692d1c5bf0d7233c9bd.bindPopup(popup_4be55a55f5e4d4e545faf458df235b9b)
+        ;
+
+        
+    
+    
+            marker_7321121094c38692d1c5bf0d7233c9bd.bindTooltip(
+                `<div>
+                     W024 (SATELLITE)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_7321121094c38692d1c5bf0d7233c9bd.setIcon(icon_293726da4a675728fec06b125d7ba4e9);
+            
+    
+            var marker_b910c2662683b2193e3def36c2e644ec = L.marker(
+                [41.0478358, 28.9327383],
+                {
+}
+            ).addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var icon_8744092ee5fd64432780cd19586d7383 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "building",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_afbe6ae1cb74f5945193a4ea77b10991 = L.popup({
+  "maxWidth": 320,
+});
+
+        
+            
+                var html_25af3167756d6913237b554d37028c8f = $(`<div id="html_25af3167756d6913237b554d37028c8f" style="width: 100.0%; height: 100.0%;"><b>W025</b> Özdilek Vialand Mağaza Deposu<br>type: SATELLITE<br></div>`)[0];
+                popup_afbe6ae1cb74f5945193a4ea77b10991.setContent(html_25af3167756d6913237b554d37028c8f);
+            
+        
+
+        marker_b910c2662683b2193e3def36c2e644ec.bindPopup(popup_afbe6ae1cb74f5945193a4ea77b10991)
+        ;
+
+        
+    
+    
+            marker_b910c2662683b2193e3def36c2e644ec.bindTooltip(
+                `<div>
+                     W025 (SATELLITE)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_b910c2662683b2193e3def36c2e644ec.setIcon(icon_8744092ee5fd64432780cd19586d7383);
+            
+    
+            var marker_8c32b885123e80781e98955dc4ef1cf5 = L.marker(
+                [41.0637891, 28.9831642],
+                {
+}
+            ).addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+    
+            var icon_e4325c2f456a53a25af2f37a3e735d4d = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "building",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_161a16aecc71b94dfa6fba50d29ad438 = L.popup({
+  "maxWidth": 320,
+});
+
+        
+            
+                var html_b961919ccfabee64c47a8e0a094ae7de = $(`<div id="html_b961919ccfabee64c47a8e0a094ae7de" style="width: 100.0%; height: 100.0%;"><b>W026</b> Özdilek Cevahir Mağaza Deposu<br>type: SATELLITE<br></div>`)[0];
+                popup_161a16aecc71b94dfa6fba50d29ad438.setContent(html_b961919ccfabee64c47a8e0a094ae7de);
+            
+        
+
+        marker_8c32b885123e80781e98955dc4ef1cf5.bindPopup(popup_161a16aecc71b94dfa6fba50d29ad438)
+        ;
+
+        
+    
+    
+            marker_8c32b885123e80781e98955dc4ef1cf5.bindTooltip(
+                `<div>
+                     W026 (SATELLITE)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_8c32b885123e80781e98955dc4ef1cf5.setIcon(icon_e4325c2f456a53a25af2f37a3e735d4d);
+            
+    
+            var poly_line_5d755f92d26345484028283a2c3dc6bc = L.polyline(
+                [[40.0983258, 29.4964836], [40.1982203, 29.0612098], [40.6645227, 29.3229213], [41.0637891, 28.9831642], [36.9176296, 30.7149914], [40.2169975, 28.9847907], [40.1982203, 29.0612098], [38.3953128, 27.05787], [39.7809893, 30.5140549], [40.7129276, 29.9286975], [38.7568597, 30.5387044], [40.7332953, 31.6110479], [38.6740401, 29.4058419], [38.5099987, 27.7071726], [40.2169975, 28.9847907], [40.2169975, 28.9847907], [40.1866362, 29.128191], [40.3752582, 28.8837929], [40.4301652, 29.1570698], [40.2175842, 29.1935635], [37.8471749, 27.8337255], [41.2862482, 27.999468], [41.0342862, 28.6801113], [40.8391531, 31.1595361], [41.0478358, 28.9327383], [41.0637891, 28.9831642]],
+                {"bubblingMouseEvents": true, "color": "gray", "dashArray": null, "dashOffset": null, "fill": false, "fillColor": "gray", "fillOpacity": 0.2, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "noClip": false, "opacity": 0.35, "smoothFactor": 1.0, "stroke": true, "weight": 0.8}
+            ).addTo(map_6cb3b065783d6023d0c4570e0207f35a);
+        
+</script>
+</html>

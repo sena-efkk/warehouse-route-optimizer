@@ -1,0 +1,27 @@
+warehouse_id,name,category,address,district,city
+W001,Özdilekteyim İnegöl Yeni Lojistik Üssü,E-COMMERCE_HUB,Süleymaniye OSB İnegöl / Bursa,İnegöl,Bursa
+W002,Özdilek Holding Merkez Lojistik Deposu,E-COMMERCE_HUB,Soğanlı Mah. İstanbul Cad. No:343-345 Osmangazi / Bursa,Osmangazi,Bursa
+W003,Özdilek Yalova Bölgesel Lojistik Deposu,E-COMMERCE_HUB,Sahil Mah. İzmit Yalova Yolu No:85 Çiftlikköy / Yalova,Çiftlikköy,Yalova
+W004,ÖzdilekPark İstanbul AVM Deposu,SATELLITE,Esentepe Mah. Büyükdere Cad. No:181 Şişli / İstanbul,Şişli,İstanbul
+W005,ÖzdilekPark Antalya AVM Deposu,SATELLITE,Fabrikalar Mah. Fikri Erten Cad. No:2 Kepez / Antalya,Kepez,Antalya
+W006,ÖzdilekPark Bursa Nilüfer AVM Deposu,SATELLITE,Alaaddinbey Mah. İzmir Yolu Cad. No:307 Nilüfer / Bursa,Nilüfer,Bursa
+W007,ÖzdilekPark Bursa Geçit AVM Deposu,SATELLITE,Geçit Mah. Mudanya Yolu 6. km Osmangazi / Bursa,Osmangazi,Bursa
+W008,Özdilek İzmir AVM Deposu,SATELLITE,İnciraltı Mah. İnciraltı Cad. No:2 Balçova / İzmir,Balçova,İzmir
+W009,Özdilek Eskişehir AVM Deposu,SATELLITE,Hoşnudiye Mah. Doğruer Sok. No:1 Tepebaşı / Eskişehir,Tepebaşı,Eskişehir
+W010,Özdilek Kocaeli AVM Deposu,SATELLITE,Ovacık Mah. D-100 Karayolu Üstü No:34 Başiskele / Kocaeli,Başiskele,Kocaeli
+W011,Özdilek Afyonkarahisar AVM Deposu,SATELLITE,Dörtyol Mah. Kütahya Yolu Bulvarı No:1 Merkez / Afyonkarahisar,Merkez,Afyonkarahisar
+W012,Özdilek Bolu AVM Deposu,SATELLITE,Paşaköy Mah. Rauf Denktaş Bulvarı No:30 Merkez / Bolu,Merkez,Bolu
+W013,Özdilek Uşak AVM Deposu,SATELLITE,Fevzi Çakmak Mah. Gazi Bulvarı No:123 Merkez / Uşak,Merkez,Uşak
+W014,Özdilek Turgutlu AVM Deposu,SATELLITE,Subaşı Mah. İzmir Ankara Asfaltı Üstü Turgutlu / Manisa,Turgutlu,Manisa
+W015,Ataevler Hipermarket Deposu,SATELLITE,Ataevler Mah. Ali Rıza Bey Cad. No:47 Nilüfer / Bursa,Nilüfer,Bursa
+W016,Özlüce Hipermarket Deposu,SATELLITE,29 Ekim Mah. Necip Hablemitoğlu Cad. No:5 Nilüfer / Bursa,Nilüfer,Bursa
+W017,Kaplıkaya Hipermarket Deposu,SATELLITE,Siteler Mah. Kanuni Cad. Yıldırım / Bursa,Yıldırım,Bursa
+W018,Mudanya Hipermarket Deposu,SATELLITE,Ömerbey Mah. Bursa Asfaltı Cad. No:41 Mudanya / Bursa,Mudanya,Bursa
+W019,Gemlik Hipermarket Deposu,SATELLITE,Hisar Mah. Bursa Yalova Yolu No:79 Gemlik / Bursa,Gemlik,Bursa
+W020,Gürsu Hipermarket Deposu,SATELLITE,Kurtuluş Mah. Şehit Cüneyt Yıldız Cad. Gürsu / Bursa,Gürsu,Bursa
+W021,Aydın Ops Mall Departman Deposu,SATELLITE,Çeştepe Mah. Muğla Bulvarı No:107 Efeler / Aydın,Efeler,Aydın
+W022,Tekirdağ Çerkezköy Center Deposu,SATELLITE,Gazi Mustafa Kemalpaşa Mah. Kadife Sk. No:1 Çerkezköy / Tekirdağ,Çerkezköy,Tekirdağ
+W023,Özdilek Torium Mağaza Deposu,SATELLITE,Saadetdere Mah. Haramidere 68. Sok. Torium AVM No:50 Esenyurt / İstanbul,Esenyurt,İstanbul
+W024,Özdilek Düzce Mağaza Deposu,SATELLITE,Çoban Mevkii D-100 Karayolu Üstü Merkez / Düzce,Merkez,Düzce
+W025,Özdilek Vialand Mağaza Deposu,SATELLITE,Yeşilpınar Mah. Şehit Metin Kaya Sok. No:11 Eyüpsultan / İstanbul,Eyüpsultan,İstanbul
+W026,Özdilek Cevahir Mağaza Deposu,SATELLITE,19 Mayıs Mah. Büyükdere Cad. No:22 Cevahir AVM Şişli / İstanbul,Şişli,İstanbul

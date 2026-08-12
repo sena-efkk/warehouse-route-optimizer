@@ -1,0 +1,4 @@
+﻿strategy,total_orders,fulfilled_orders,fulfillment_rate,single_warehouse_orders,split_orders,split_rate,average_warehouses_per_order,max_warehouses_per_order,average_distance_km,total_distance_km,average_cost_per_order,total_estimated_cost,unfulfilled_order_count,unfulfilled_item_count,average_split_order_cost,average_nonsplit_order_cost,split_cost_premium_pct
+NearestAvailable,500,500,1.0,257,243,0.486,1.624,4,101.505,50752.67,183.22,91612.18,0,0,268.28,102.8,160.98
+Greedy,500,500,1.0,427,73,0.146,1.15,3,101.331,50665.405,163.69,81847.42,0,0,304.3,139.66,117.89
+Optimizer,500,500,1.0,390,110,0.22,1.232,3,86.783,43391.536,149.81,74903.73,0,0,241.7,123.89,95.09

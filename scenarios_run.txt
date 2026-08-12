@@ -1,0 +1,10 @@
+﻿
+=== Scenario comparison ===
+  A_healthy_inventory      | NearestAvailable: split=45.1% cost=151.7, Greedy: split=6.4% cost=125.7, Optimizer: split=12.2% cost=118.7
+  B_inventory_fragmentation | NearestAvailable: split=55.0% cost=256.2, Greedy: split=39.2% cost=238.9, Optimizer: split=41.8% cost=228.6
+  C_high_stockout          | NearestAvailable: split=54.2% cost=247.0, Greedy: split=33.6% cost=224.5, Optimizer: split=37.1% cost=214.9
+  D_strong_copurchase      | NearestAvailable: split=56.5% cost=225.3, Greedy: split=29.3% cost=197.7, Optimizer: split=32.8% cost=187.1
+  E_split_is_expensive     | NearestAvailable: split=53.4% cost=264.5, Greedy: split=25.5% cost=216.7, Optimizer: split=26.8% cost=209.3
+  F_distance_is_expensive  | NearestAvailable: split=53.4% cost=535.0, Greedy: split=25.5% cost=486.1, Optimizer: split=32.6% cost=450.2
+
+outputs written to C:\Users\senas\OneDrive\Belgeler\Default Project\ozdilek-logistics-simulation\data\outputs

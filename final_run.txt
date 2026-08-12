@@ -1,0 +1,88 @@
+﻿
+=== Strategy Comparison (seed=42, orders=5000, warehouses=26) ===
+| Metric | Nearest | Greedy | Optimizer |
+| --- | ---: | ---: | ---: |
+| Fulfillment Rate | 0.9350 | 0.9354 | 0.9354 |
+| Split Rate | 0.5344 | 0.2546 | 0.2874 |
+| Avg Warehouses / Order | 1.726 | 1.273 | 1.311 |
+| Avg Distance (km) | 120.60 | 111.69 | 103.07 |
+| Avg Cost / Order | 214.60 | 186.13 | 177.39 |
+| Total Cost | 1072999 | 930647 | 886952 |
+| Single-WH Orders | 2328 | 3727 | 3563 |
+| Unfulfilled Orders | 325 | 323 | 323 |
+| Avg Split Cost | 306.55 | 330.44 | 294.98 |
+| Avg Non-split Cost | 109.06 | 136.84 | 129.97 |
+
+=== Optimizer vs Nearest baseline (relative %) ===
+  Split Rate: 0.5344 -> 0.2874 (-46.22% better)
+  Avg Cost / Order: 214.5998 -> 177.3903 (-17.34% better)
+  Avg Distance: 120.5965 -> 103.0671 (-14.54% better)
+  Fulfillment Rate: 0.9350 -> 0.9354 (-0.04% better)
+
+wrote outputs:
+  data/outputs/order_results.csv
+  data/outputs/shipment_assignments.csv
+  data/outputs/strategy_metrics.csv
+  data\outputs\charts\chart_split_rate.png
+  data\outputs\charts\chart_average_cost_per_order.png
+  data\outputs\charts\chart_average_warehouses_per_order.png
+  data\outputs\charts\chart_average_distance_km.png
+  data\outputs\charts\chart_fulfillment_rate.png
+  data\outputs\charts\chart_total_estimated_cost.png
+  data/outputs/maps/warehouse_network.html
+
+==============================================================================
+ORDER ORD00001 | customer CUS05239 (Bursa_Inegol)
+Basket: SKU136 x1
+==============================================================================
+
+[NearestAvailable]
+  W001 -> SKU136 x1 (9.4 km, cost 43.3)
+  -> 1 warehouse(s), 9.4 km, cost 43.2, fulfilled=True
+
+[Greedy]
+  W001 -> SKU136 x1 (9.4 km, cost 43.3)
+  -> 1 warehouse(s), 9.4 km, cost 43.2, fulfilled=True
+
+[Optimizer]
+  W001 -> SKU136 x1 (9.4 km, cost 43.3)
+  -> 1 warehouse(s), 9.4 km, cost 43.2, fulfilled=True
+==============================================================================
+
+==============================================================================
+ORDER ORD00002 | customer CUS00840 (Kocaeli)
+Basket: SKU173 x1, SKU009 x1, SKU041 x1, SKU095 x1
+==============================================================================
+
+[NearestAvailable]
+  W019 -> SKU173 x1, SKU009 x1, SKU041 x1 (58.5 km, cost 106.2)
+  W010 -> SKU095 x1 (18.7 km, cost 54.4)
+  -> 2 warehouse(s), 77.2 km, cost 175.6, fulfilled=True
+
+[Greedy]
+  W001 -> SKU173 x1, SKU009 x1, SKU041 x1, SKU095 x1 (74.3 km, cost 127.1)
+  -> 1 warehouse(s), 74.3 km, cost 127.1, fulfilled=True
+
+[Optimizer]
+  W001 -> SKU173 x1, SKU009 x1, SKU041 x1, SKU095 x1 (74.3 km, cost 127.1)
+  -> 1 warehouse(s), 74.3 km, cost 127.1, fulfilled=True
+==============================================================================
+
+==============================================================================
+ORDER ORD00003 | customer CUS05746 (Bursa_Osmangazi)
+Basket: SKU039 x2, SKU153 x1
+==============================================================================
+
+[NearestAvailable]
+  W002 -> SKU039 x2 (14.5 km, cost 49.4)
+  W007 -> SKU153 x1 (14.5 km, cost 49.4)
+  -> 2 warehouse(s), 29.0 km, cost 113.8, fulfilled=True
+
+[Greedy]
+  W007 -> SKU039 x2, SKU153 x1 (14.5 km, cost 51.4)
+  -> 1 warehouse(s), 14.5 km, cost 51.4, fulfilled=True
+
+[Optimizer]
+  W007 -> SKU039 x2, SKU153 x1 (14.5 km, cost 51.4)
+  -> 1 warehouse(s), 14.5 km, cost 51.4, fulfilled=True
+==============================================================================

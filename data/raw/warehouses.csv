@@ -1,0 +1,27 @@
+﻿warehouse_id,name,latitude,longitude,type,capacity_weight,address,district,city,geocode_source
+W001,Özdilekteyim İnegöl Yeni Lojistik Üssü,40.0983258,29.4964836,HUB,1.5,Süleymaniye OSB İnegöl / Bursa,İnegöl,Bursa,NOMINATIM_OSM
+W002,Özdilek Holding Merkez Lojistik Deposu,40.1982203,29.0612098,HUB,1.5,Soğanlı Mah. İstanbul Cad. No:343-345 Osmangazi / Bursa,Osmangazi,Bursa,NOMINATIM_OSM
+W003,Özdilek Yalova Bölgesel Lojistik Deposu,40.6645227,29.3229213,HUB,1.5,Sahil Mah. İzmit Yalova Yolu No:85 Çiftlikköy / Yalova,Çiftlikköy,Yalova,NOMINATIM_OSM
+W004,ÖzdilekPark İstanbul AVM Deposu,41.0637891,28.9831642,SATELLITE,1.0,Esentepe Mah. Büyükdere Cad. No:181 Şişli / İstanbul,Şişli,İstanbul,NOMINATIM_OSM
+W005,ÖzdilekPark Antalya AVM Deposu,36.9176296,30.7149914,SATELLITE,1.0,Fabrikalar Mah. Fikri Erten Cad. No:2 Kepez / Antalya,Kepez,Antalya,NOMINATIM_OSM
+W006,ÖzdilekPark Bursa Nilüfer AVM Deposu,40.2169975,28.9847907,SATELLITE,1.0,Alaaddinbey Mah. İzmir Yolu Cad. No:307 Nilüfer / Bursa,Nilüfer,Bursa,NOMINATIM_OSM
+W007,ÖzdilekPark Bursa Geçit AVM Deposu,40.1982203,29.0612098,SATELLITE,1.0,Geçit Mah. Mudanya Yolu 6. km Osmangazi / Bursa,Osmangazi,Bursa,NOMINATIM_OSM
+W008,Özdilek İzmir AVM Deposu,38.3953128,27.05787,SATELLITE,1.0,İnciraltı Mah. İnciraltı Cad. No:2 Balçova / İzmir,Balçova,İzmir,NOMINATIM_OSM
+W009,Özdilek Eskişehir AVM Deposu,39.7809893,30.5140549,SATELLITE,1.0,Hoşnudiye Mah. Doğruer Sok. No:1 Tepebaşı / Eskişehir,Tepebaşı,Eskişehir,NOMINATIM_OSM
+W010,Özdilek Kocaeli AVM Deposu,40.7129276,29.9286975,SATELLITE,1.0,Ovacık Mah. D-100 Karayolu Üstü No:34 Başiskele / Kocaeli,Başiskele,Kocaeli,NOMINATIM_OSM
+W011,Özdilek Afyonkarahisar AVM Deposu,38.7568597,30.5387044,SATELLITE,1.0,Dörtyol Mah. Kütahya Yolu Bulvarı No:1 Merkez / Afyonkarahisar,Merkez,Afyonkarahisar,NOMINATIM_OSM
+W012,Özdilek Bolu AVM Deposu,40.7332953,31.6110479,SATELLITE,1.0,Paşaköy Mah. Rauf Denktaş Bulvarı No:30 Merkez / Bolu,Merkez,Bolu,NOMINATIM_OSM
+W013,Özdilek Uşak AVM Deposu,38.6740401,29.4058419,SATELLITE,1.0,Fevzi Çakmak Mah. Gazi Bulvarı No:123 Merkez / Uşak,Merkez,Uşak,NOMINATIM_OSM
+W014,Özdilek Turgutlu AVM Deposu,38.5099987,27.7071726,SATELLITE,1.0,Subaşı Mah. İzmir Ankara Asfaltı Üstü Turgutlu / Manisa,Turgutlu,Manisa,NOMINATIM_OSM
+W015,Ataevler Hipermarket Deposu,40.2169975,28.9847907,SATELLITE,1.0,Ataevler Mah. Ali Rıza Bey Cad. No:47 Nilüfer / Bursa,Nilüfer,Bursa,NOMINATIM_OSM
+W016,Özlüce Hipermarket Deposu,40.2169975,28.9847907,SATELLITE,1.0,29 Ekim Mah. Necip Hablemitoğlu Cad. No:5 Nilüfer / Bursa,Nilüfer,Bursa,NOMINATIM_OSM
+W017,Kaplıkaya Hipermarket Deposu,40.1866362,29.128191,SATELLITE,1.0,Siteler Mah. Kanuni Cad. Yıldırım / Bursa,Yıldırım,Bursa,NOMINATIM_OSM
+W018,Mudanya Hipermarket Deposu,40.3752582,28.8837929,SATELLITE,1.0,Ömerbey Mah. Bursa Asfaltı Cad. No:41 Mudanya / Bursa,Mudanya,Bursa,NOMINATIM_OSM
+W019,Gemlik Hipermarket Deposu,40.4301652,29.1570698,SATELLITE,1.0,Hisar Mah. Bursa Yalova Yolu No:79 Gemlik / Bursa,Gemlik,Bursa,NOMINATIM_OSM
+W020,Gürsu Hipermarket Deposu,40.2175842,29.1935635,SATELLITE,1.0,Kurtuluş Mah. Şehit Cüneyt Yıldız Cad. Gürsu / Bursa,Gürsu,Bursa,NOMINATIM_OSM
+W021,Aydın Ops Mall Departman Deposu,37.8471749,27.8337255,SATELLITE,1.0,Çeştepe Mah. Muğla Bulvarı No:107 Efeler / Aydın,Efeler,Aydın,NOMINATIM_OSM
+W022,Tekirdağ Çerkezköy Center Deposu,41.2862482,27.999468,SATELLITE,1.0,Gazi Mustafa Kemalpaşa Mah. Kadife Sk. No:1 Çerkezköy / Tekirdağ,Çerkezköy,Tekirdağ,NOMINATIM_OSM
+W023,Özdilek Torium Mağaza Deposu,41.0342862,28.6801113,SATELLITE,1.0,Saadetdere Mah. Haramidere 68. Sok. Torium AVM No:50 Esenyurt / İstanbul,Esenyurt,İstanbul,NOMINATIM_OSM
+W024,Özdilek Düzce Mağaza Deposu,40.8391531,31.1595361,SATELLITE,1.0,Çoban Mevkii D-100 Karayolu Üstü Merkez / Düzce,Merkez,Düzce,NOMINATIM_OSM
+W025,Özdilek Vialand Mağaza Deposu,41.0478358,28.9327383,SATELLITE,1.0,Yeşilpınar Mah. Şehit Metin Kaya Sok. No:11 Eyüpsultan / İstanbul,Eyüpsultan,İstanbul,NOMINATIM_OSM
+W026,Özdilek Cevahir Mağaza Deposu,41.0637891,28.9831642,SATELLITE,1.0,19 Mayıs Mah. Büyükdere Cad. No:22 Cevahir AVM Şişli / İstanbul,Şişli,İstanbul,NOMINATIM_OSM

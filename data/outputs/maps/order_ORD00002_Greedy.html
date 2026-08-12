@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html>
+<head>
+    
+    <meta http-equiv="content-type" content="text/html; charset=UTF-8" />
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.js"></script>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Leaflet.awesome-markers/2.0.2/leaflet.awesome-markers.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.2/dist/css/bootstrap.min.css"/>
+    <link rel="stylesheet" href="https://netdna.bootstrapcdn.com/bootstrap/3.0.0/css/bootstrap-glyphicons.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.2.0/css/all.min.css"/>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/Leaflet.awesome-markers/2.0.2/leaflet.awesome-markers.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/python-visualization/folium/folium/templates/leaflet.awesome.rotate.min.css"/>
+    
+            <meta name="viewport" content="width=device-width,
+                initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+            <style>
+                #map_77afcac2e633993f9391c5c2650650a0 {
+                    position: relative;
+                    width: 100.0%;
+                    height: 100.0%;
+                    left: 0.0%;
+                    top: 0.0%;
+                }
+                .leaflet-container { font-size: 1rem; }
+            </style>
+
+            <style>html, body {
+                width: 100%;
+                height: 100%;
+                margin: 0;
+                padding: 0;
+            }
+            </style>
+
+            <style>#map {
+                position:absolute;
+                top:0;
+                bottom:0;
+                right:0;
+                left:0;
+                }
+            </style>
+
+            <script>
+                L_NO_TOUCH = false;
+                L_DISABLE_3D = false;
+            </script>
+
+        
+</head>
+<body>
+    
+    
+            <div class="folium-map" id="map_77afcac2e633993f9391c5c2650650a0" ></div>
+        
+</body>
+<script>
+    
+    
+            var map_77afcac2e633993f9391c5c2650650a0 = L.map(
+                "map_77afcac2e633993f9391c5c2650650a0",
+                {
+                    center: [40.746022, 29.711075],
+                    crs: L.CRS.EPSG3857,
+                    ...{
+  "zoom": 8,
+  "zoomControl": true,
+  "preferCanvas": false,
+}
+
+                }
+            );
+
+            
+
+        
+    
+            var tile_layer_7d836aeeed8a92d3d1cab13d941a752e = L.tileLayer(
+                "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+                {
+  "minZoom": 0,
+  "maxZoom": 19,
+  "maxNativeZoom": 19,
+  "noWrap": false,
+  "attribution": "\u0026copy; \u003ca href=\"https://www.openstreetmap.org/copyright\"\u003eOpenStreetMap\u003c/a\u003e contributors",
+  "subdomains": "abc",
+  "detectRetina": false,
+  "tms": false,
+  "opacity": 1,
+}
+
+            );
+        
+    
+            tile_layer_7d836aeeed8a92d3d1cab13d941a752e.addTo(map_77afcac2e633993f9391c5c2650650a0);
+        
+    
+            var tile_layer_51c82b348bf1fdb59c67648c1e1883be = L.tileLayer(
+                "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+                {
+  "minZoom": 0,
+  "maxZoom": 19,
+  "maxNativeZoom": 19,
+  "noWrap": false,
+  "attribution": "\u0026copy; \u003ca href=\"https://www.openstreetmap.org/copyright\"\u003eOpenStreetMap\u003c/a\u003e contributors",
+  "subdomains": "abc",
+  "detectRetina": false,
+  "tms": false,
+  "opacity": 1,
+}
+
+            );
+        
+    
+            tile_layer_51c82b348bf1fdb59c67648c1e1883be.addTo(map_77afcac2e633993f9391c5c2650650a0);
+        
+    
+            var marker_f27206ce4e795a560d2e68a39c69c175 = L.marker(
+                [40.746022, 29.711075],
+                {
+}
+            ).addTo(map_77afcac2e633993f9391c5c2650650a0);
+        
+    
+            var icon_cb7f211e1f016346ecf9f81ae01f5553 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "green",
+  "iconColor": "white",
+  "icon": "user",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_d88d6c696e74db25faed2217b0861d43 = L.popup({
+  "maxWidth": "100%",
+});
+
+        
+            
+                var html_c6980cce90ef50cc5d58d8246d3d4b5a = $(`<div id="html_c6980cce90ef50cc5d58d8246d3d4b5a" style="width: 100.0%; height: 100.0%;"><b>Customer</b> CUS00840<br>region: Kocaeli</div>`)[0];
+                popup_d88d6c696e74db25faed2217b0861d43.setContent(html_c6980cce90ef50cc5d58d8246d3d4b5a);
+            
+        
+
+        marker_f27206ce4e795a560d2e68a39c69c175.bindPopup(popup_d88d6c696e74db25faed2217b0861d43)
+        ;
+
+        
+    
+    
+            marker_f27206ce4e795a560d2e68a39c69c175.bindTooltip(
+                `<div>
+                     Customer
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_f27206ce4e795a560d2e68a39c69c175.setIcon(icon_cb7f211e1f016346ecf9f81ae01f5553);
+            
+    
+            var marker_c3f364c1facc18fd6f6f044d3ce46839 = L.marker(
+                [40.0983258, 29.4964836],
+                {
+}
+            ).addTo(map_77afcac2e633993f9391c5c2650650a0);
+        
+    
+            var icon_d1044a60271a6cdc600f40bef13e90fb = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "truck",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_57bc21a05e5392297b8413711d34d9ec = L.popup({
+  "maxWidth": 320,
+});
+
+        
+            
+                var html_3590e8c6a6686e3526eb09788f65109b = $(`<div id="html_3590e8c6a6686e3526eb09788f65109b" style="width: 100.0%; height: 100.0%;"><b>W001</b> Özdilekteyim İnegöl Yeni Lojistik Üssü<br>type: HUB<br>shipped:<br>SKU173 x1<br>SKU009 x1<br>SKU041 x1<br>SKU095 x1<br>distance: 74.3 km</div>`)[0];
+                popup_57bc21a05e5392297b8413711d34d9ec.setContent(html_3590e8c6a6686e3526eb09788f65109b);
+            
+        
+
+        marker_c3f364c1facc18fd6f6f044d3ce46839.bindPopup(popup_57bc21a05e5392297b8413711d34d9ec)
+        ;
+
+        
+    
+    
+            marker_c3f364c1facc18fd6f6f044d3ce46839.bindTooltip(
+                `<div>
+                     W001 -> 74.3 km
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_c3f364c1facc18fd6f6f044d3ce46839.setIcon(icon_d1044a60271a6cdc600f40bef13e90fb);
+            
+    
+            var poly_line_c0134f67b4fedb69a05b44aa47ff9f79 = L.polyline(
+                [[40.0983258, 29.4964836], [40.746022, 29.711075]],
+                {"bubblingMouseEvents": true, "color": "blue", "dashArray": "6", "dashOffset": null, "fill": false, "fillColor": "blue", "fillOpacity": 0.2, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "noClip": false, "opacity": 0.6, "smoothFactor": 1.0, "stroke": true, "weight": 2}
+            ).addTo(map_77afcac2e633993f9391c5c2650650a0);
+        
+</script>
+</html>

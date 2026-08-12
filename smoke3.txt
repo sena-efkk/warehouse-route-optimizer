@@ -1,0 +1,33 @@
+﻿
+=== Scenario comparison ===
+  A_healthy_inventory      | NearestAvailable: split=57.8% cost=204.7, Greedy: split=20.5% cost=176.9, Optimizer: split=25.8% cost=168.6
+  C_high_stockout          | NearestAvailable: split=57.8% cost=204.7, Greedy: split=20.5% cost=176.9, Optimizer: split=25.8% cost=168.6
+  E_split_is_expensive     | NearestAvailable: split=57.8% cost=204.7, Greedy: split=20.5% cost=176.9, Optimizer: split=25.8% cost=168.6
+
+=== Monte Carlo (mean ┬▒ std across seeds) ===
+  NearestAvailable:
+    fulfillment_rate                     0.9903 ┬▒     0.0065
+    split_rate                           0.5109 ┬▒     0.0185
+    average_warehouses_per_order         1.6853 ┬▒     0.0498
+    average_distance_km                103.6513 ┬▒     5.6673
+    average_cost_per_order             188.7475 ┬▒     6.7893
+    total_estimated_cost             75498.9987 ┬▒  2715.7233
+    unfulfilled_order_count              3.8750 ┬▒     2.6190
+  Greedy:
+    fulfillment_rate                     0.9903 ┬▒     0.0065
+    split_rate                           0.1663 ┬▒     0.0316
+    average_warehouses_per_order         1.1725 ┬▒     0.0339
+    average_distance_km                 96.1228 ┬▒     5.2955
+    average_cost_per_order             159.1586 ┬▒     6.1192
+    total_estimated_cost             63663.4250 ┬▒  2447.6632
+    unfulfilled_order_count              3.8750 ┬▒     2.6190
+  Optimizer:
+    fulfillment_rate                     0.9903 ┬▒     0.0065
+    split_rate                           0.2184 ┬▒     0.0292
+    average_warehouses_per_order         1.2284 ┬▒     0.0341
+    average_distance_km                 86.8074 ┬▒     4.4375
+    average_cost_per_order             150.4411 ┬▒     4.9828
+    total_estimated_cost             60176.4375 ┬▒  1993.1130
+    unfulfilled_order_count              3.8750 ┬▒     2.6190
+
+outputs written to C:\Users\senas\OneDrive\Belgeler\Default Project\ozdilek-logistics-simulation\data\outputs

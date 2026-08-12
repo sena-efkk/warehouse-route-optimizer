@@ -1,0 +1,33 @@
+﻿..F................................F............                         [100%]
+================================== FAILURES ===================================
+__________________ TestHaversine.test_known_istanbul_london ___________________
+
+self = <tests.test_distance.TestHaversine object at 0x000002377F9C1220>
+
+    def test_known_istanbul_london(self):
+        # Istanbul -> London ~ 2220-2260 km
+        d = haversine_km(41.0082, 28.9784, 51.5074, -0.1278)
+>       assert 2150 < d < 2350, d
+E       AssertionError: 2500.787712659773
+E       assert 2500.787712659773 < 2350
+
+tests\test_distance.py:22: AssertionError
+_________________________ TestPolyline.test_roundtrip _________________________
+
+self = <tests.test_routing.TestPolyline object at 0x000002377FAA0A50>
+
+    def test_roundtrip(self):
+        coords = [(40.12345, 29.54321), (40.2, 29.3)]
+        encoded = encode_coords(coords)
+        decoded = decode_polyline(encoded)
+        for (lat1, lon1), (lat2, lon2) in zip(coords, decoded):
+            assert abs(lat1 - lat2) < 0.001
+>           assert abs(lon1 - lon2) < 0.001
+E           assert 0.48640999999999934 < 0.001
+E            +  where 0.48640999999999934 = abs((29.3 - 29.78641))
+
+tests\test_routing.py:19: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_distance.py::TestHaversine::test_known_istanbul_london - As...
+FAILED tests/test_routing.py::TestPolyline::test_roundtrip - assert 0.4864099...
+2 failed, 46 passed in 119.99s (0:01:59)

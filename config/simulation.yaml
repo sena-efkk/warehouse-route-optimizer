@@ -1,0 +1,126 @@
+simulation:
+  name: ozdilek-logistics-simulation
+  seed: 42
+  currency: simulation-unit
+
+# ---------------------------------------------------------------------------
+# All synthetic-data values below are SIMULATION ASSUMPTIONS, not claims about
+# actual Özdilek demand, inventory policy or costs.
+# ---------------------------------------------------------------------------
+
+paths:
+  raw_dir: data/raw
+  generated_dir: data/generated
+  outputs_dir: data/outputs
+  warehouses_file: data/raw/warehouses.csv
+
+products:
+  product_count: 200
+  abc_distribution:
+    A: 0.20
+    B: 0.30
+    C: 0.50
+  zipf_s: 1.2
+  categories: [EV, GIYIM, KOZMETIK, MUTF_UK, TEKSTIL, ELEKTRONIK, OYUNCAK, SPOR]
+  unit_weight_range_kg: [0.05, 15.0]
+  unit_volume_range_l: [0.05, 40.0]
+  handling_cost_range: [1.0, 6.0]
+
+copurchase:
+  rule_count: 40
+  probability_range: [0.30, 0.85]
+  # how likely a rule source is picked from a popularity segment
+  source_segment_weights: {A: 0.60, B: 0.30, C: 0.10}
+  max_rules_per_product: 2
+
+customers:
+  customer_count: 6000
+  regions:
+    - { name: Bursa_Inegol,    center_lat: 40.078, center_lon: 29.513, probability: 0.10, spread_km: 7 }
+    - { name: Bursa_Osmangazi, center_lat: 40.195, center_lon: 29.057, probability: 0.16, spread_km: 9 }
+    - { name: Bursa_Nilufer,   center_lat: 40.244, center_lon: 28.956, probability: 0.14, spread_km: 9 }
+    - { name: Istanbul_Europe, center_lat: 41.030, center_lon: 28.900, probability: 0.14, spread_km: 18 }
+    - { name: Istanbul_Asian,  center_lat: 40.990, center_lon: 29.100, probability: 0.08, spread_km: 12 }
+    - { name: Yalova,          center_lat: 40.655, center_lon: 29.275, probability: 0.05, spread_km: 7 }
+    - { name: Izmir,           center_lat: 38.420, center_lon: 27.140, probability: 0.07, spread_km: 14 }
+    - { name: Eskisehir,       center_lat: 39.777, center_lon: 30.521, probability: 0.05, spread_km: 8 }
+    - { name: Kocaeli,         center_lat: 40.765, center_lon: 29.941, probability: 0.05, spread_km: 12 }
+    - { name: Antalya,         center_lat: 36.897, center_lon: 30.713, probability: 0.04, spread_km: 12 }
+    - { name: Afyon,           center_lat: 38.751, center_lon: 30.557, probability: 0.03, spread_km: 6 }
+    - { name: Bolu,            center_lat: 40.739, center_lon: 31.609, probability: 0.02, spread_km: 6 }
+    - { name: Usak,            center_lat: 38.682, center_lon: 29.408, probability: 0.02, spread_km: 6 }
+    - { name: Manisa_Turgutlu, center_lat: 38.504, center_lon: 27.704, probability: 0.02, spread_km: 6 }
+    - { name: Aydin,           center_lat: 37.845, center_lon: 27.840, probability: 0.02, spread_km: 7 }
+    - { name: Tekirdag,        center_lat: 41.286, center_lon: 28.001, probability: 0.02, spread_km: 8 }
+    - { name: Duzce,           center_lat: 40.844, center_lon: 31.157, probability: 0.02, spread_km: 6 }
+
+orders:
+  order_count: 5000
+  days: 60
+  avg_basket_size: 2.8
+  max_basket_size: 8
+  # share of baskets of each size (must sum to 1.0)
+  basket_size_distribution:
+    1: 0.30
+    2: 0.27
+    3: 0.19
+    4: 0.11
+    5: 0.07
+    6: 0.04
+    7: 0.02
+  max_line_quantity: 3
+  quantity_one_probability: 0.75
+
+inventory:
+  hub_count: 3
+  satellite_count: 23
+  hub_sku_coverage: 0.95
+  # share of SKUs of each segment carried by a SATELLITE warehouse
+  satellite_sku_coverage:
+    A: 0.85
+    B: 0.45
+    C: 0.20
+  hub_stock_range: [50, 400]
+  satellite_stock_range: [10, 120]
+  stock_distribution: poisson
+  stockout_probability:
+    A: 0.05
+    B: 0.15
+    C: 0.35
+
+sourcing:
+  require_full_line: true
+  max_warehouses_per_order: 5
+  mode: SIMULATION_FAST            # SIMULATION_FAST | REAL_ROUTE
+  candidate_warehouse_count: 5     # used by REAL_ROUTE candidate filtering
+
+cost:
+  shipment_fixed_cost: 30.0
+  cost_per_km: 1.2
+  cost_per_minute: 0.0
+  handling_cost_per_line: 2.0
+  split_penalty: 15.0
+  unfulfilled_penalty_per_unit: 50.0
+
+optimization:
+  solver: ortools
+  mode: weighted                   # weighted | warehouse_count_first
+  unfulfilled_penalty_weight: 1e6
+  max_solve_seconds: 5
+
+restocking:
+  enabled: false
+  interval_days: 7
+  hub_replenish_percent: 0.15
+  satellite_replenish_percent: 0.05
+
+routing:
+  enabled: false                   # requires GOOGLE_MAPS_API_KEY in environment
+  google_api_key_env: GOOGLE_MAPS_API_KEY
+  candidate_warehouse_count: 5
+  cache_db: data/outputs/route_cache.sqlite
+  cache_rounding_precision: 3      # cache key bucket precision (decimal places)
+  travel_mode: DRIVE
+
+monte_carlo:
+  seed_range: [1, 8]

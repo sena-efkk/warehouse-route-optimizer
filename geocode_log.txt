@@ -1,0 +1,55 @@
+﻿geocoding W001: S├╝leymaniye OSB ─░neg├Âl / Bursa, ─░neg├Âl, Bursa
+geocoding W002: So─şanl─▒ Mah. ─░stanbul Cad. No:343-345 Osmangazi / Bursa, Osmangazi, Bursa
+geocoding W003: Sahil Mah. ─░zmit Yalova Yolu No:85 ├çiftlikk├Ây / Yalova, ├çiftlikk├Ây, Yalova
+geocoding W004: Esentepe Mah. B├╝y├╝kdere Cad. No:181 ┼Şi┼şli / ─░stanbul, ┼Şi┼şli, ─░stanbul
+geocoding W005: Fabrikalar Mah. Fikri Erten Cad. No:2 Kepez / Antalya, Kepez, Antalya
+geocoding W006: Alaaddinbey Mah. ─░zmir Yolu Cad. No:307 Nil├╝fer / Bursa, Nil├╝fer, Bursa
+geocoding W007: Ge├ğit Mah. Mudanya Yolu 6. km Osmangazi / Bursa, Osmangazi, Bursa
+geocoding W008: ─░nciralt─▒ Mah. ─░nciralt─▒ Cad. No:2 Bal├ğova / ─░zmir, Bal├ğova, ─░zmir
+geocoding W009: Ho┼şnudiye Mah. Do─şruer Sok. No:1 Tepeba┼ş─▒ / Eski┼şehir, Tepeba┼ş─▒, Eski┼şehir
+geocoding W010: Ovac─▒k Mah. D-100 Karayolu ├£st├╝ No:34 Ba┼şiskele / Kocaeli, Ba┼şiskele, Kocaeli
+geocoding W011: D├Ârtyol Mah. K├╝tahya Yolu Bulvar─▒ No:1 Merkez / Afyonkarahisar, Merkez, Afyonkarahisar
+geocoding W012: Pa┼şak├Ây Mah. Rauf Denkta┼ş Bulvar─▒ No:30 Merkez / Bolu, Merkez, Bolu
+geocoding W013: Fevzi ├çakmak Mah. Gazi Bulvar─▒ No:123 Merkez / U┼şak, Merkez, U┼şak
+geocoding W014: Suba┼ş─▒ Mah. ─░zmir Ankara Asfalt─▒ ├£st├╝ Turgutlu / Manisa, Turgutlu, Manisa
+geocoding W015: Ataevler Mah. Ali R─▒za Bey Cad. No:47 Nil├╝fer / Bursa, Nil├╝fer, Bursa
+geocoding W016: 29 Ekim Mah. Necip Hablemito─şlu Cad. No:5 Nil├╝fer / Bursa, Nil├╝fer, Bursa
+geocoding W017: Siteler Mah. Kanuni Cad. Y─▒ld─▒r─▒m / Bursa, Y─▒ld─▒r─▒m, Bursa
+geocoding W018: ├ûmerbey Mah. Bursa Asfalt─▒ Cad. No:41 Mudanya / Bursa, Mudanya, Bursa
+geocoding W019: Hisar Mah. Bursa Yalova Yolu No:79 Gemlik / Bursa, Gemlik, Bursa
+geocoding W020: Kurtulu┼ş Mah. ┼Şehit C├╝neyt Y─▒ld─▒z Cad. G├╝rsu / Bursa, G├╝rsu, Bursa
+geocoding W021: ├çe┼ştepe Mah. Mu─şla Bulvar─▒ No:107 Efeler / Ayd─▒n, Efeler, Ayd─▒n
+geocoding W022: Gazi Mustafa Kemalpa┼şa Mah. Kadife Sk. No:1 ├çerkezk├Ây / Tekirda─ş, ├çerkezk├Ây, Tekirda─ş
+geocoding W023: Saadetdere Mah. Haramidere 68. Sok. Torium AVM No:50 Esenyurt / ─░stanbul, Esenyurt, ─░stanbul
+geocoding W024: ├çoban Mevkii D-100 Karayolu ├£st├╝ Merkez / D├╝zce, Merkez, D├╝zce
+geocoding W025: Ye┼şilp─▒nar Mah. ┼Şehit Metin Kaya Sok. No:11 Ey├╝psultan / ─░stanbul, Ey├╝psultan, ─░stanbul
+geocoding W026: 19 May─▒s Mah. B├╝y├╝kdere Cad. No:22 Cevahir AVM ┼Şi┼şli / ─░stanbul, ┼Şi┼şli, ─░stanbul
+
+wrote 26 rows -> C:\Users\senas\OneDrive\Belgeler\Default Project\ozdilek-logistics-simulation\data\raw\warehouses.csv
+warehouse_id  latitude  longitude      type geocode_source
+        W001 40.098326  29.496484       HUB  NOMINATIM_OSM
+        W002 40.198220  29.061210       HUB  NOMINATIM_OSM
+        W003 40.664523  29.322921       HUB  NOMINATIM_OSM
+        W004 41.063789  28.983164 SATELLITE  NOMINATIM_OSM
+        W005 36.917630  30.714991 SATELLITE  NOMINATIM_OSM
+        W006 40.216997  28.984791 SATELLITE  NOMINATIM_OSM
+        W007 40.198220  29.061210 SATELLITE  NOMINATIM_OSM
+        W008 38.395313  27.057870 SATELLITE  NOMINATIM_OSM
+        W009 39.780989  30.514055 SATELLITE  NOMINATIM_OSM
+        W010 40.712928  29.928697 SATELLITE  NOMINATIM_OSM
+        W011 38.756860  30.538704 SATELLITE  NOMINATIM_OSM
+        W012 40.733295  31.611048 SATELLITE  NOMINATIM_OSM
+        W013 38.674040  29.405842 SATELLITE  NOMINATIM_OSM
+        W014 38.509999  27.707173 SATELLITE  NOMINATIM_OSM
+        W015 40.216997  28.984791 SATELLITE  NOMINATIM_OSM
+        W016 40.216997  28.984791 SATELLITE  NOMINATIM_OSM
+        W017 40.186636  29.128191 SATELLITE  NOMINATIM_OSM
+        W018 40.375258  28.883793 SATELLITE  NOMINATIM_OSM
+        W019 40.430165  29.157070 SATELLITE  NOMINATIM_OSM
+        W020 40.217584  29.193563 SATELLITE  NOMINATIM_OSM
+        W021 37.847175  27.833725 SATELLITE  NOMINATIM_OSM
+        W022 41.286248  27.999468 SATELLITE  NOMINATIM_OSM
+        W023 41.034286  28.680111 SATELLITE  NOMINATIM_OSM
+        W024 40.839153  31.159536 SATELLITE  NOMINATIM_OSM
+        W025 41.047836  28.932738 SATELLITE  NOMINATIM_OSM
+        W026 41.063789  28.983164 SATELLITE  NOMINATIM_OSM

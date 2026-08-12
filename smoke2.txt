@@ -1,0 +1,50 @@
+﻿
+=== Strategy Comparison (seed=42, orders=300, warehouses=26) ===
+| Metric | Nearest | Greedy | Optimizer |
+| --- | ---: | ---: | ---: |
+| Fulfillment Rate | 0.9967 | 1.0000 | 1.0000 |
+| Split Rate | 0.5833 | 0.2100 | 0.2633 |
+| Avg Warehouses / Order | 1.783 | 1.213 | 1.283 |
+| Avg Distance (km) | 110.08 | 107.29 | 97.13 |
+| Avg Cost / Order | 200.16 | 173.94 | 164.65 |
+| Total Cost | 60047 | 52183 | 49396 |
+| Single-WH Orders | 125 | 237 | 221 |
+| Unfulfilled Orders | 1 | 0 | 0 |
+| Avg Split Cost | 267.28 | 322.29 | 277.52 |
+| Avg Non-split Cost | 106.18 | 134.51 | 124.31 |
+
+=== Optimizer vs Nearest baseline (relative %) ===
+  Split Rate: 0.5833 -> 0.2633 (-54.86% better)
+  Avg Cost / Order: 200.1550 -> 164.6538 (-17.74% better)
+  Avg Distance: 110.0819 -> 97.1310 (-11.76% better)
+  Fulfillment Rate: 0.9967 -> 1.0000 (-0.33% better)
+
+wrote outputs:
+  data/outputs/order_results.csv
+  data/outputs/shipment_assignments.csv
+  data/outputs/strategy_metrics.csv
+  data\outputs\charts\chart_split_rate.png
+  data\outputs\charts\chart_average_cost_per_order.png
+  data\outputs\charts\chart_average_warehouses_per_order.png
+  data\outputs\charts\chart_average_distance_km.png
+  data\outputs\charts\chart_fulfillment_rate.png
+  data\outputs\charts\chart_total_estimated_cost.png
+  data/outputs/maps/warehouse_network.html
+
+==============================================================================
+ORDER ORD00001 | customer CUS05239 (Bursa_Inegol)
+Basket: SKU136 x1
+==============================================================================
+
+[NearestAvailable]
+  W001 -> SKU136 x1 (9.4 km, cost 43.3)
+  -> 1 warehouse(s), 9.4 km, cost 43.2, fulfilled=True
+
+[Greedy]
+  W001 -> SKU136 x1 (9.4 km, cost 43.3)
+  -> 1 warehouse(s), 9.4 km, cost 43.2, fulfilled=True
+
+[Optimizer]
+  W001 -> SKU136 x1 (9.4 km, cost 43.3)
+  -> 1 warehouse(s), 9.4 km, cost 43.2, fulfilled=True
+==============================================================================

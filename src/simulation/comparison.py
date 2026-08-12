@@ -31,6 +31,7 @@ def run_comparison(
     strategies: list[SourcingStrategy],
     distance_provider: IDistanceProvider,
     routing_builder=None,
+    products=None,
 ) -> ComparisonResult:
     metrics: dict[str, StrategyMetrics] = {}
     order_results: dict[str, list[SourcingResult]] = {}
@@ -44,6 +45,7 @@ def run_comparison(
             initial_inventory=initial_inventory,
             distance_provider=distance_provider,
             routing_builder=routing_builder,
+            products={p.sku: p for p in (products or [])},
         )
         run = engine.run(strategy)
         results = list(run.results.values())

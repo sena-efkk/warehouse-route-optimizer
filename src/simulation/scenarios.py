@@ -84,6 +84,7 @@ def run_scenario(
         strategies,
         distance_provider,
         routing_builder=routing_builder,
+        products=dataset.products,
     )
     return comparison.metrics
 

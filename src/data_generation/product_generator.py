@@ -34,6 +34,8 @@ def generate_products(config: Config, seed: int | None = None) -> ProductCatalog
     w_min, w_max = config.get("products.unit_weight_range_kg", [0.05, 15.0])
     v_min, v_max = config.get("products.unit_volume_range_l", [0.05, 40.0])
     h_min, h_max = config.get("products.handling_cost_range", [1.0, 6.0])
+    s_min, s_max = config.get("products.sale_price_range", [50, 800])
+    c_min, c_max = config.get("products.unit_cost_range", [20, 500])
 
     # segment sizes (A first, then B, then C)
     total = float(sum(abc.values()))
@@ -63,6 +65,8 @@ def generate_products(config: Config, seed: int | None = None) -> ProductCatalog
                     unit_weight=round(rng.uniform(w_min, w_max), 3),
                     unit_volume=round(rng.uniform(v_min, v_max), 3),
                     handling_cost=round(rng.uniform(h_min, h_max), 2),
+                    sale_price=round(rng.uniform(s_min, s_max), 2),
+                    unit_cost=round(rng.uniform(c_min, c_max), 2),
                 )
             )
     return ProductCatalogue(products)

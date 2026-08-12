@@ -21,10 +21,12 @@ products:
     B: 0.30
     C: 0.50
   zipf_s: 1.2
-  categories: [EV, GIYIM, KOZMETIK, MUTF_UK, TEKSTIL, ELEKTRONIK, OYUNCAK, SPOR]
+  categories: [EV, GIYIM, KOZMETIK, MUTF_UK, TEKSTIL, ELEKTRONIK, OYUNCAK, SPOR, KIRTASIYE]
   unit_weight_range_kg: [0.05, 15.0]
   unit_volume_range_l: [0.05, 40.0]
   handling_cost_range: [1.0, 6.0]
+  sale_price_range: [50, 800]
+  unit_cost_range: [20, 500]
 
 copurchase:
   rule_count: 40
@@ -70,6 +72,10 @@ orders:
     7: 0.02
   max_line_quantity: 3
   quantity_one_probability: 0.75
+  # v2: SLA service levels
+  express_share: 0.15
+  express_max_minutes: 60
+  standard_max_minutes: 240
 
 inventory:
   hub_count: 3
@@ -87,12 +93,22 @@ inventory:
     A: 0.05
     B: 0.15
     C: 0.35
+  # v2: safety stock, reservations and inventory carrying cost
+  safety_stock_percent: 0.15
+  reserved_ratio_range: [0.0, 0.08]
+  unit_inventory_cost_range: [0.2, 2.5]
+  scarcity_penalty_weight: 60.0
+  scarcity_abc_multipliers:
+    A: 4.0
+    B: 2.0
+    C: 1.0
 
 sourcing:
   require_full_line: true
   max_warehouses_per_order: 5
   mode: SIMULATION_FAST            # SIMULATION_FAST | REAL_ROUTE
   candidate_warehouse_count: 5     # used by REAL_ROUTE candidate filtering
+  candidate_count: 6               # v3: inventory-aware candidate selector limit
 
 cost:
   shipment_fixed_cost: 30.0
@@ -101,6 +117,14 @@ cost:
   handling_cost_per_line: 2.0
   split_penalty: 15.0
   unfulfilled_penalty_per_unit: 50.0
+  # v2: extended cost components (all simulation assumptions)
+  dispatch_cost: 10.0
+  driver_cost_per_hour: 120.0
+  picking_cost_per_line: 1.5
+  packaging_cost_per_shipment: 5.0
+  inventory_holding_cost_per_unit: 0.1
+  sla_penalty_per_minute: 2.0
+  toll_default: 0.0   # used when toll amount is UNKNOWN_TOLL_COST
 
 optimization:
   solver: ortools
@@ -115,12 +139,21 @@ restocking:
   satellite_replenish_percent: 0.05
 
 routing:
-  enabled: false                   # requires GOOGLE_MAPS_API_KEY in environment
+  enabled: false                   # requires a provider API key in environment
   google_api_key_env: GOOGLE_MAPS_API_KEY
+  ors_api_key_env: OPENROUTESERVICE_API_KEY
+  ors_profile: driving-car
+  # v3: AUTO = ORS if key present, else Google if key present, else Haversine
+  provider: AUTO                    # AUTO | OPENROUTESERVICE | GOOGLE_ROUTES | HAVERSINE
+  default_profile: NO_HIGHWAY_NO_TOLL
   candidate_warehouse_count: 5
   cache_db: data/outputs/route_cache.sqlite
   cache_rounding_precision: 3      # cache key bucket precision (decimal places)
   travel_mode: DRIVE
+  # v2: route profiles
+  route_profiles: [FASTEST, NO_TOLL, NO_HIGHWAY, NO_HIGHWAY_NO_TOLL]
+  ask_toll_estimate: true          # extraComputations=TOLLS when API available
+  vehicle_type: TRUCK
 
 monte_carlo:
   seed_range: [1, 8]

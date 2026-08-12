@@ -1,10 +1,12 @@
-"""Sprint 28 - Google Routes API provider (infrastructure).
+"""Sprint 28 + v2 - Google Routes API provider (infrastructure).
 
-- API key read ONLY from the environment (GOOGLE_MAPS_API_KEY), never
-  hard-coded.
-- On any failure the caller (RoutingService) falls back to Haversine;
-  the returned RouteInfo carries provider=GOOGLE_ROUTES or
-  HAVERSINE_FALLBACK for provenance.
+- API key read ONLY from the environment (GOOGLE_MAPS_API_KEY).
+- Supports route profiles (FASTEST / NO_TOLL / NO_HIGHWAY) via
+  RouteModifiers (avoidTolls / avoidHighways).
+- Requests toll estimates (extraComputations=TOLLS) when enabled.
+  Toll is optional data: absent -> UNKNOWN_TOLL_COST (toll_cost=None).
+- On failure the RoutingService falls back to Haversine with a
+  HAVERSINE_FALLBACK tag.
 """
 
 from __future__ import annotations
@@ -16,22 +18,26 @@ import urllib.request
 from src.domain.models import GeoPoint
 from src.routing.base import RouteInfo, RouteProvider
 from src.routing.polyline_utils import decode_polyline
+from src.routing.route_profiles import RouteProfile, google_modifiers
 
 COMPUTE_ROUTES_URL = "https://routes.googleapis.com/directions/v2:computeRoutes"
 COMPUTE_ROUTE_MATRIX_URL = "https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix"
 
-FIELD_MASK_ROUTE = "routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline"
+FIELD_MASK_ROUTE = "routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.travelAdvisory.tollInfo"
 FIELD_MASK_MATRIX = "originIndex,destinationIndex,duration,distanceMeters"
 
 
 class GoogleRoutesProvider(RouteProvider):
     name = "GOOGLE_ROUTES"
 
-    def __init__(self, api_key: str | None = None, travel_mode: str = "DRIVE", timeout: int = 20):
+    def __init__(self, api_key: str | None = None, travel_mode: str = "DRIVE",
+                 ask_toll_estimate: bool = True, vehicle_type: str = "TRUCK", timeout: int = 20):
         self.api_key = api_key or os.environ.get("GOOGLE_MAPS_API_KEY", "")
         if not self.api_key:
             raise ValueError("GOOGLE_MAPS_API_KEY not set; GoogleRoutesProvider cannot be constructed")
         self.travel_mode = travel_mode
+        self.ask_toll_estimate = ask_toll_estimate
+        self.vehicle_type = vehicle_type
         self.timeout = timeout
 
     @staticmethod
@@ -53,17 +59,22 @@ class GoogleRoutesProvider(RouteProvider):
         with urllib.request.urlopen(req, timeout=self.timeout) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
-    def get_route(self, origin: GeoPoint, destination: GeoPoint) -> RouteInfo:
+    def get_route(self, origin: GeoPoint, destination: GeoPoint, route_profile: str = RouteProfile.FASTEST.value) -> RouteInfo:
         payload = {
             "origin": {"location": {"latLng": {"latitude": origin.latitude, "longitude": origin.longitude}}},
             "destination": {"location": {"latLng": {"latitude": destination.latitude, "longitude": destination.longitude}}},
             "travelMode": self.travel_mode,
+            "routingPreference": "TRAFFIC_AWARE",
+            "routeModifiers": google_modifiers(route_profile),
         }
+        if self.ask_toll_estimate:
+            payload["extraComputations"] = ["TOLLS"]
         data = self._post(COMPUTE_ROUTES_URL, payload, FIELD_MASK_ROUTE)
         routes = data.get("routes") or []
         if not routes:
             raise RuntimeError("Google Routes API returned no routes")
         route = routes[0]
+        toll_cost, toll_currency = _parse_toll(route)
         return RouteInfo(
             origin=origin,
             destination=destination,
@@ -71,11 +82,13 @@ class GoogleRoutesProvider(RouteProvider):
             duration_seconds=_parse_duration(route.get("duration")),
             polyline=route.get("polyline", {}).get("encodedPolyline"),
             provider=self.name,
+            route_profile=RouteProfile(route_profile).value,
+            toll_cost=toll_cost,
+            toll_currency=toll_currency,
+            vehicle_type=self.vehicle_type,
         )
 
-    def get_route_matrix(
-        self, origins: list[GeoPoint], destinations: list[GeoPoint]
-    ) -> list[list[RouteInfo]]:
+    def get_route_matrix(self, origins: list[GeoPoint], destinations: list[GeoPoint], route_profile: str = RouteProfile.FASTEST.value) -> list[list[RouteInfo]]:
         payload = {
             "origins": [
                 {"waypoint": {"location": {"latLng": {"latitude": o.latitude, "longitude": o.longitude}}}}
@@ -86,7 +99,11 @@ class GoogleRoutesProvider(RouteProvider):
                 for d in destinations
             ],
             "travelMode": self.travel_mode,
+            "routingPreference": "TRAFFIC_AWARE",
+            "routeModifiers": google_modifiers(route_profile),
         }
+        if self.ask_toll_estimate:
+            payload["extraComputations"] = ["TOLLS"]
         data = self._post(COMPUTE_ROUTE_MATRIX_URL, payload, FIELD_MASK_MATRIX)
         results: dict[tuple[int, int], dict] = {}
         for element in data:
@@ -98,9 +115,9 @@ class GoogleRoutesProvider(RouteProvider):
             for j, d in enumerate(destinations):
                 element = results.get((i, j))
                 if element is None:
-                    # matrix responses may be sparse; fall back to single call
-                    row.append(self.get_route(o, d))
+                    row.append(self.get_route(o, d, route_profile))
                     continue
+                toll_cost, toll_currency = _parse_toll(element)
                 row.append(
                     RouteInfo(
                         origin=o,
@@ -109,10 +126,30 @@ class GoogleRoutesProvider(RouteProvider):
                         duration_seconds=_parse_duration(element.get("duration")),
                         polyline=None,
                         provider=self.name,
+                        route_profile=RouteProfile(route_profile).value,
+                        toll_cost=toll_cost,
+                        toll_currency=toll_currency,
+                        vehicle_type=self.vehicle_type,
                     )
                 )
             matrix.append(row)
         return matrix
+
+
+def _parse_toll(element: dict) -> tuple[float | None, str | None]:
+    """Returns (toll_cost, currency); (None, None) means UNKNOWN_TOLL_COST."""
+    try:
+        advisory = element.get("travelAdvisory") or element.get("route", {}).get("travelAdvisory") or {}
+        prices = (advisory.get("tollInfo") or {}).get("estimatedPrice") or []
+        if not prices:
+            return None, None
+        price = prices[0]
+        units = price.get("units", 0)
+        nanos = price.get("nanos", 0)
+        cost = units + nanos / 1e9
+        return round(cost, 2), price.get("currencyCode")
+    except (KeyError, TypeError, ValueError):
+        return None, None
 
 
 def _parse_duration(value) -> float | None:

@@ -27,6 +27,12 @@ class DistanceInfo:
     provider: str = "HAVERSINE"
     cache_hit: bool = False
     polyline: str | None = None
+    route_profile: str = "FASTEST"
+    toll_cost: float | None = None
+    toll_currency: str | None = None
+    toll_cost_type: str | None = None   # REAL | SYNTHETIC | UNKNOWN
+    uses_toll: bool | None = None
+    uses_highway: bool | None = None
 
 
 class IDistanceProvider(ABC):

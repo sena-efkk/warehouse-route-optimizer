@@ -23,6 +23,8 @@ def load_products(path: str | Path) -> list[Product]:
             unit_weight=float(r["unit_weight"]),
             unit_volume=float(r["unit_volume"]),
             handling_cost=float(r.get("handling_cost", 0.0)),
+            sale_price=float(r.get("sale_price", 0.0)),
+            unit_cost=float(r.get("unit_cost", 0.0)),
         )
         for _, r in df.iterrows()
     ]
@@ -58,6 +60,7 @@ def load_orders(path: str | Path, items_path: str | Path) -> list[Order]:
                 customer_id=str(row["customer_id"]),
                 created_at=pd.Timestamp(row["created_at"]).to_pydatetime(),
                 items=items_by_order.get(oid, []),
+                service_level=str(row.get("service_level", "STANDARD")),
             )
         )
     return orders
@@ -70,6 +73,23 @@ def load_inventory(path: str | Path) -> list[InventoryRecord]:
             warehouse_id=str(r["warehouse_id"]),
             sku=str(r["sku"]),
             available_quantity=int(r["available_quantity"]),
+        )
+        for _, r in df.iterrows()
+    ]
+
+
+def load_inventory_placement(path: str | Path) -> list["WarehouseInventory"]:
+    from src.inventory.models import WarehouseInventory
+
+    df = pd.read_csv(path, dtype={"warehouse_id": str, "sku": str}, encoding="utf-8-sig")
+    return [
+        WarehouseInventory(
+            warehouse_id=str(r["warehouse_id"]),
+            sku=str(r["sku"]),
+            on_hand=int(r["on_hand"]),
+            reserved=int(r.get("reserved", 0)),
+            safety_stock=int(r.get("safety_stock", 0)),
+            unit_inventory_cost=float(r.get("unit_inventory_cost", 0.0)),
         )
         for _, r in df.iterrows()
     ]

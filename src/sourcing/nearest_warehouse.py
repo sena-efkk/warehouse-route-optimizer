@@ -8,8 +8,8 @@ naive - it is the baseline the advanced strategies are compared against.
 from __future__ import annotations
 
 from src.domain.models import OrderItem
-from src.sourcing.base import SourcingContext, SourcingStrategy
-from src.domain.models import Customer, Order, ShipmentAssignment, SourcingResult
+from src.sourcing.base import SourcingContext, SourcingStrategy, build_assignment
+from src.domain.models import Customer, Order, SourcingResult
 
 
 class NearestAvailableStrategy(SourcingStrategy):
@@ -63,12 +63,7 @@ class NearestAvailableStrategy(SourcingStrategy):
 
         result_assignments = []
         for wid, items in assignments.items():
-            wh = ctx.warehouse_by_id(wid)
-            distance = ctx.distance_km(wid, customer)
-            assignment = ShipmentAssignment(warehouse_id=wid, items=items, distance_km=round(distance, 3))
-            assignment.estimated_cost = ctx.cost_model.assignment_cost(assignment)
-            assignment.duration_minutes = getattr(ctx.distance_info.get(wid), "duration_minutes", None) if ctx.distance_info else None
-            result_assignments.append(assignment)
+            result_assignments.append(build_assignment(ctx, customer, wid, items, order))
 
         cost = ctx.cost_model.order_logistics_cost(result_assignments)
         if unfulfilled:

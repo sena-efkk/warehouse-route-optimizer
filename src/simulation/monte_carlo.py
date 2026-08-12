@@ -54,6 +54,7 @@ def run_monte_carlo(
             dataset.inventory_state(),
             strategies,
             distance_provider,
+            products=dataset.products,
         )
         for name, metrics in comparison.metrics.items():
             per_seed[name].append(metrics)

@@ -8,8 +8,8 @@ never used twice.
 
 from __future__ import annotations
 
-from src.domain.models import Customer, Order, OrderItem, ShipmentAssignment, SourcingResult
-from src.sourcing.base import SourcingContext, SourcingStrategy
+from src.domain.models import Customer, Order, OrderItem, SourcingResult
+from src.sourcing.base import SourcingContext, SourcingStrategy, build_assignment
 
 
 class GreedyStrategy(SourcingStrategy):
@@ -79,10 +79,7 @@ class GreedyStrategy(SourcingStrategy):
 
         result_assignments = []
         for wid, items in assignments.items():
-            distance = ctx.distance_km(wid, customer)
-            assignment = ShipmentAssignment(warehouse_id=wid, items=items, distance_km=round(distance, 3))
-            assignment.estimated_cost = ctx.cost_model.assignment_cost(assignment)
-            result_assignments.append(assignment)
+            result_assignments.append(build_assignment(ctx, customer, wid, items, order))
 
         cost = ctx.cost_model.order_logistics_cost(result_assignments)
         if unfulfilled:

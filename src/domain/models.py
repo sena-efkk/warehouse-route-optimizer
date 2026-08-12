@@ -50,6 +50,8 @@ class Product:
     unit_weight: float
     unit_volume: float
     handling_cost: float = 0.0
+    sale_price: float = 0.0
+    unit_cost: float = 0.0
 
     def __post_init__(self) -> None:
         if self.popularity_score < 0 or self.popularity_score > 1:
@@ -58,6 +60,12 @@ class Product:
             raise ValueError("weight and volume must be positive")
         if self.abc_segment not in ("A", "B", "C"):
             raise ValueError(f"invalid abc segment: {self.abc_segment}")
+        if self.sale_price < 0 or self.unit_cost < 0:
+            raise ValueError("prices must be non-negative")
+
+    @property
+    def gross_margin_per_unit(self) -> float:
+        return self.sale_price - self.unit_cost
 
 
 @dataclass(frozen=True)
@@ -85,12 +93,20 @@ class OrderItem:
             raise ValueError(f"quantity must be positive, got {self.quantity}")
 
 
+VALID_SERVICE_LEVELS = ("STANDARD", "EXPRESS")
+
+
 @dataclass
 class Order:
     order_id: str
     customer_id: str
     created_at: datetime
     items: list[OrderItem] = field(default_factory=list)
+    service_level: str = "STANDARD"
+
+    def __post_init__(self) -> None:
+        if self.service_level not in VALID_SERVICE_LEVELS:
+            raise ValueError(f"invalid service level: {self.service_level}")
 
     @property
     def total_units(self) -> int:
@@ -116,6 +132,10 @@ class ShipmentAssignment:
     duration_minutes: float | None = None
     estimated_cost: float = 0.0
     route_provider: str = ""
+    toll_cost: float | None = None
+    scarcity_cost: float = 0.0
+    sla_cost: float = 0.0
+    holding_cost: float = 0.0
 
     @property
     def total_units(self) -> int:

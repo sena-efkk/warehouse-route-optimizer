@@ -43,6 +43,7 @@ def generate_orders(
     days = int(config.get("orders.days", 60))
     max_basket = int(config.get("orders.max_basket_size", 8))
     basket_dist = {str(k): v for k, v in config.section("orders.basket_size_distribution").items()}
+    express_share = float(config.get("orders.express_share", 0.15))
 
     products = catalogue.products
     sku_weights = [p.popularity_score for p in products]
@@ -71,6 +72,15 @@ def generate_orders(
                     added.add(rule.target_sku)
 
         created_at = start + step * i + timedelta(seconds=rng.randint(0, 300))
+        service_level = "EXPRESS" if rng.random() < express_share else "STANDARD"
         items = [OrderItem(sku=sku, quantity=_draw_quantity(rng, config)) for sku in picked]
-        orders.append(Order(order_id=f"ORD{i+1:05d}", customer_id=customer.customer_id, created_at=created_at, items=items))
+        orders.append(
+            Order(
+                order_id=f"ORD{i+1:05d}",
+                customer_id=customer.customer_id,
+                created_at=created_at,
+                items=items,
+                service_level=service_level,
+            )
+        )
     return orders

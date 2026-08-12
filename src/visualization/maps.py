@@ -78,37 +78,59 @@ def order_shipment_map(
     warehouse_by_id: dict[str, Warehouse],
     out_path: str | Path | None = None,
     polylines: dict[str, list[tuple[float, float]]] | None = None,
+    ranks: dict[str, int] | None = None,
 ) -> folium.Map:
+    """Fulfillment plan map.
+
+    - Customer pin (green).
+    - Selected warehouses: numbered badges (#1/#2/#3) when `ranks` given,
+      otherwise truck icons.
+    - Real road geometry ONLY from `polylines`. Warehouses without a
+      polyline get NO connecting line at all - straight Haversine lines are
+      never drawn as if they were routes (v3 rule).
+    """
     m = folium.Map(location=[customer.latitude, customer.longitude], zoom_start=8)
     folium.TileLayer("OpenStreetMap").add_to(m)
 
     folium.Marker(
         [customer.latitude, customer.longitude],
-        popup=f"<b>Customer</b> {customer.customer_id}<br>region: {customer.region}",
-        tooltip="Customer",
-        icon=folium.Icon(color="green", icon="user", prefix="fa"),
+        popup=f"<b>★ Müşteri</b> {customer.customer_id}<br>region: {customer.region}",
+        tooltip="★ Customer",
+        icon=folium.Icon(color="green", icon="star", prefix="fa"),
     ).add_to(m)
 
-    colors = ["blue", "darkred", "purple", "orange", "darkgreen"]
+    colors = ["#C0392B", "#E67E22", "#1E8449", "#8E44AD", "#2C3E50"]
     for i, a in enumerate(assignments):
         w = warehouse_by_id[a.warehouse_id]
         color = colors[i % len(colors)]
         items = "<br>".join(f"{it.sku} x{it.quantity}" for it in a.items)
+        rank = (ranks or {}).get(a.warehouse_id)
+        rank_html = f"<b>#{rank}</b><br>" if rank else ""
+        if rank:
+            icon = folium.DivIcon(
+                html=(
+                    f'<div style="background:{color};color:white;border-radius:50%;width:26px;'
+                    f'height:26px;display:flex;align-items:center;justify-content:center;'
+                    f'font-weight:700;font-size:13px;border:2px solid white;">{rank}</div>'
+                )
+            )
+        else:
+            icon = folium.Icon(color=color, icon="truck", prefix="fa")
         folium.Marker(
             [w.latitude, w.longitude],
-            popup=folium.Popup(_warehouse_popup(w, f"shipped:<br>{items}<br>distance: {a.distance_km:.1f} km"), max_width=320),
+            popup=folium.Popup(
+                f"<b>{rank_html}{w.warehouse_id}</b> {w.name}<br>shipped:<br>{items}<br>"
+                f"distance: {a.distance_km:.1f} km",
+                max_width=320,
+            ),
             tooltip=f"{w.warehouse_id} -> {a.distance_km:.1f} km",
-            icon=folium.Icon(color=color, icon="truck", prefix="fa"),
+            icon=icon,
         ).add_to(m)
 
-        polyline = polylines.get(a.warehouse_id) if polylines else None
+        polyline = (polylines or {}).get(a.warehouse_id)
         if polyline:
-            folium.PolyLine(polyline, color=color, weight=3, opacity=0.8).add_to(m)
-        else:
-            folium.PolyLine(
-                [[w.latitude, w.longitude], [customer.latitude, customer.longitude]],
-                color=color, weight=2, opacity=0.6, dash_array="6",
-            ).add_to(m)
+            folium.PolyLine(polyline, color=color, weight=3, opacity=0.85).add_to(m)
+        # no polyline -> NO line at all (never fake road geometry)
 
     if out_path:
         m.save(str(out_path))

@@ -60,13 +60,31 @@ class OptimizationStrategy(SourcingStrategy):
             for w in candidates
             for idx, item in enumerate(lines)
         }
+        # headroom above safety stock: consuming beyond this triggers the
+        # soft scarcity penalty (ABC-weighted)
+        headroom = {
+            (w.warehouse_id, idx): max(0, ctx.inventory.get(w.warehouse_id, item.sku) - ctx.inventory.safety_stock(w.warehouse_id, item.sku))
+            for w in candidates
+            for idx, item in enumerate(lines)
+        }
         distance = {w.warehouse_id: ctx.distance_km(w.warehouse_id, customer) for w in candidates}
-        duration = {w.warehouse_id: (getattr(ctx.distance_info.get(w.warehouse_id), "duration_minutes", None) if ctx.distance_info else None) for w in candidates}
+        duration = {w.warehouse_id: ctx.duration_minutes(w.warehouse_id) for w in candidates}
+        toll = {w.warehouse_id: (ctx.toll_cost(w.warehouse_id) if ctx.toll_cost(w.warehouse_id) is not None else cost.toll_default) for w in candidates}
+        sla = {
+            w.warehouse_id: cost.sla_penalty(duration[w.warehouse_id], order.service_level)
+            for w in candidates
+        }
+        holding_unit = {
+            (w.warehouse_id, idx): ctx.inventory.unit_inventory_cost(w.warehouse_id, item.sku) * cost.inventory_holding_per_unit
+            for w in candidates
+            for idx, item in enumerate(lines)
+        }
 
         model = cp_model.CpModel()
         y = {w.warehouse_id: model.NewBoolVar(f"y_{w.warehouse_id}") for w in candidates}
         x: dict[tuple[str, int], cp_model.IntVar] = {}
         z: dict[tuple[str, int], cp_model.IntVar] = {}
+        breach: dict[tuple[str, int], cp_model.IntVar] = {}
         s = [model.NewIntVar(0, line_demand[li], f"s_{li}") for li in range(len(lines))]
 
         for li, item in enumerate(lines):
@@ -78,6 +96,9 @@ class OptimizationStrategy(SourcingStrategy):
                 model.Add(z[(w.warehouse_id, li)] <= y[w.warehouse_id])
                 if require_full_line:
                     model.Add(x[(w.warehouse_id, li)] == item.quantity * z[(w.warehouse_id, li)])
+                # soft safety-stock breach variable
+                breach[(w.warehouse_id, li)] = model.NewIntVar(0, item.quantity, f"b_{w.warehouse_id}_{li}")
+                model.Add(breach[(w.warehouse_id, li)] >= x[(w.warehouse_id, li)] - headroom[(w.warehouse_id, li)])
             model.Add(sum(x[(w.warehouse_id, li)] for w in candidates) + s[li] == item.quantity)
 
         model.Add(sum(y.values()) <= max_warehouses)
@@ -88,10 +109,28 @@ class OptimizationStrategy(SourcingStrategy):
         unfulfilled_weight = float(ctx.config.get("optimization.unfulfilled_penalty_weight", 1e6))
         logistics_cost = sum(
             y[w.warehouse_id]
-            * (cost.shipment_fixed_cost + distance[w.warehouse_id] * cost.cost_per_km + (duration[w.warehouse_id] or 0.0) * cost.cost_per_minute)
+            * (
+                cost.shipment_cost(0, 0, None, toll[w.warehouse_id])
+                + distance[w.warehouse_id] * cost.cost_per_km
+                + (duration[w.warehouse_id] or 0.0) * (cost.cost_per_minute + cost.driver_cost_per_minute)
+                + sla[w.warehouse_id]
+            )
             for w in candidates
         )
-        logistics_cost += sum(z[(w.warehouse_id, li)] * cost.handling_cost_per_line for li in range(len(lines)) for w in candidates)
+        logistics_cost += sum(
+            z[(w.warehouse_id, li)] * (cost.handling_cost_per_line + cost.picking_cost_per_line)
+            for li in range(len(lines)) for w in candidates
+        )
+        logistics_cost += sum(
+            breach[(w.warehouse_id, li)]
+            * cost.scarcity_penalty_weight
+            * cost.scarcity_abc_multipliers.get(ctx.abc_segment(lines[li].sku), 1.0)
+            for li in range(len(lines)) for w in candidates
+        )
+        logistics_cost += sum(
+            x[(w.warehouse_id, li)] * holding_unit[(w.warehouse_id, li)]
+            for li in range(len(lines)) for w in candidates
+        )
         split_terms = model.NewIntVar(0, max_warehouses, "split_terms")
         model.Add(split_terms >= sum(y.values()) - 1)
         logistics_cost += cost.split_penalty * split_terms
@@ -123,6 +162,8 @@ class OptimizationStrategy(SourcingStrategy):
         return self._build_result(order, lines, candidates, x, s, solver, ctx, customer)
 
     def _build_result(self, order, lines, candidates, x, s, solver, ctx, customer):
+        from src.sourcing.base import build_assignment
+
         assignments: dict[str, list[OrderItem]] = {}
         for li, item in enumerate(lines):
             shipped_to: dict[str, int] = {}
@@ -136,12 +177,10 @@ class OptimizationStrategy(SourcingStrategy):
             OrderItem(item.sku, solver.Value(s[li])) for li, item in enumerate(lines) if solver.Value(s[li]) > 0
         ]
 
-        result_assignments = []
-        for wid, items in assignments.items():
-            distance = ctx.distance_km(wid, customer)
-            assignment = ShipmentAssignment(warehouse_id=wid, items=items, distance_km=round(distance, 3))
-            assignment.estimated_cost = ctx.cost_model.assignment_cost(assignment)
-            result_assignments.append(assignment)
+        result_assignments = [
+            build_assignment(ctx, customer, wid, items, order)
+            for wid, items in assignments.items()
+        ]
 
         total_cost = ctx.cost_model.order_logistics_cost(result_assignments)
         if unfulfilled:

@@ -42,6 +42,7 @@ class SimulationEngine:
         initial_inventory: InventoryState,
         distance_provider: IDistanceProvider,
         routing_builder=None,
+        products: dict[str, object] | None = None,
     ):
         self.config = config
         self.warehouses = warehouses
@@ -50,6 +51,7 @@ class SimulationEngine:
         self.initial_inventory = initial_inventory
         self.distance_provider = distance_provider
         self.routing_builder = routing_builder  # callable(order, customer) -> dict[wid, DistanceInfo] | None
+        self.products = products or {}
 
     def run(self, strategy: SourcingStrategy) -> SimulationRun:
         inventory = self.initial_inventory.copy()
@@ -73,6 +75,7 @@ class SimulationEngine:
                 cost_model=cost_model,
                 config=self.config,
                 distance_info=distance_info,
+                products=self.products,
             )
 
             result = strategy.source(order, customer, ctx)

@@ -1,4 +1,4 @@
-# ÖZDİLEK LOJİSTİK SİMÜLASYONU — KULLANIM KILAVUZU (Türkçe)
+# ÖZDİLEK LOJİSTİK SİMÜLASYONU v3 — KULLANIM KILAVUZU (Türkçe)
 
 Bu doküman, projenin ne yaptığını, ekranlarda gördüğünüz her rakamın ne
 anlama geldiğini ve sonuçların nasıl yorumlanacağını adım adım anlatır.
@@ -6,6 +6,31 @@ anlama geldiğini ve sonuçların nasıl yorumlanacağını adım adım anlatır
 > ÖNEMLİ: Bu proje sentetik (üretilmiş) veriyle çalışır. Sayılardaki hiçbir
 > değer gerçek Özdilek satış/stok/maliyet verisi değildir; "simülasyon
 > varsayımı"dır. Sunumda böyle anlatılmalıdır.
+
+## v3'te ne değişti?
+
+| Özellik | Açıklama |
+| --- | --- |
+| FULL/PARTIAL/NONE sınıflandırması | Her depo adet bazlı stok kontrolüyle sınıflandırılır; sipariş sonrası kalan stok ve safety stock açığı gösterilir |
+| Fulfillment plan sıralaması | Tek depolu ve kombinasyon planları toplam maliyete göre sıralanır (🥇🥈🥉) — en iyi depo hard-code değildir |
+| Gerçek karayolu rotası | OpenRouteService (ücretsiz, OpenStreetMap yol ağı) ile gerçek rota; varsayılan profil ücretsiz+otobansız |
+| Düz çizgi yok | Haritada kuş uçuşu çizgi çizilmez; gerçek yol geometrisi yoksa uyarı gösterilir |
+| Rota alternatifleri butonu | "🚗 Hızlı/Ücretli Rotaları Göster" — sağlayıcının döndürdüğü kadar alternatif |
+| Neden #1? | Reason code'lar + "B vs C" karşılaştırma tablosu + karşı-gerçek metni (gerçek hesaplanan değerlerden) |
+| Özel sipariş (custom order) | Bölge + ürün + miktar girip aynı pipeline'ı önizleme olarak çalıştırır (stok tüketmez) |
+| .env.example | API anahtarları yalnızca ortam değişkeninden okunur |
+
+## v2'de ne değişti?
+
+| Özellik | Açıklama |
+| --- | --- |
+| Stok modeli | on_hand / reserved / safety_stock / ATP (satılabilir stok) ayrımı |
+| Granüler maliyet | dispatch + mesafe + sürücü/süre + toplama + paketleme + toll + split + stok kıtlığı + SLA |
+| Stok-duyarlı optimizer | Kritik stoğu korumak için bazen uzak depoyu seçebilir (scarcity cezası) |
+| Karar açıklaması | "Neden bu depo?" gerekçeleri + karşı-gerçek analizi (en yakın depo seçilseydi ne olurdu) |
+| Rota profilleri | FASTEST / NO_TOLL (ücretli yoldan kaçınma) karşılaştırması |
+| Yönetici özeti | Toplam tasarruf, split etkisi, tasarruf dağılımı, stok fırsatı |
+| Ekran sayısı | 6 sekmeden 8 sekmede çıktı |
 
 ---
 
@@ -83,13 +108,75 @@ Nearest'e göre Optimizer'ın yüzde farkını gösterir:
 
 ---
 
-## 4. WEB ARAYÜZÜ (dashboard) — SEKMELERİN DETAYLI ANLATIMI
+## 4. WEB ARAYÜZÜ (dashboard) — SEKMELERİN DETAYLI ANLATIMI (v2, 8 sekme)
 
-`dashboard.bat` çalıştırıldığında tarayıcıda açılan sayfa. Üstte 6 sekme
-var. Her sekme, ekranın üstünde "bu sayfa ne anlatıyor" kutusu ve renk
-açıklamaları (lejant) ile birlikte gelir.
+`dashboard.bat` çalıştırıldığında tarayıcıda açılan sayfa. Her sekme,
+ekranın üstünde "bu sayfa ne anlatıyor" kutusu ve renk açıklamaları
+(lejant) ile birlikte gelir.
 
-### SEKME 1 — DEPO AĞI (Genel Bakış)
+### SEKME 1 — YÖNETİCİ ÖZETİ
+- Uygulamayı açan yöneticinin ilk gördüğü ekran.
+- 8 büyük sayı: analiz edilen sipariş, toplam lojistik tasarruf,
+  sipariş başına tasarruf, split azalması, mesafe azalması, önlenen
+  split, önlenen ek paket, karar değiştirilen sipariş.
+- "Neden tasarruf edildi?" kutusu: sonucu tek paragrafta anlatır.
+- "En büyük fırsat" kutusu: hangi ürünün stoku yanlış konumlanmış,
+  nereye taşınmalı (ör. SKU101 → müşteri yoğun bölge).
+- Tasarruf dağılımı tablosu: kaç siparişte 0-10, 10-25, ... birim
+  tasarruf var. Kaynak yönetimi kararı için.
+
+### SEKME 2 — SİPARİŞ KAYNAKLANDIRMA (EN ÖNEMLİ)
+- Sipariş seç → sepet + teslimat tipi (standart/ekspres).
+- **Depo Uygunluk Sınıflandırması:** her depo için FULL / PARTIAL / NONE +
+  "sipariş sonrası stok" + "safety stock açığı" tablosu.
+- **Fulfillment Planları:** 🥇🥈🥉 sıralı kartlar — depo(lar), gönderi sayısı,
+  mesafe, süre, rota maliyeti, split, stok riski, toplam maliyet ve
+  "NEDEN #1?" gerekçe maddeleri.
+- **"Neden #1 de #2 değil?"** karşılaştırma tablosu + otomatik sonuç cümlesi.
+- **Harita:** numaralı (#1/#2/#3) depo marker'ları; gerçek karayolu polyline'ı
+  (API anahtarı varsa). Anahtar yoksa "GERÇEK ROTA VERİSİ MEVCUT DEĞİL" uyarısı
+  ve hiç çizgi çizilmez.
+- **🚗 Hızlı/Ücretli Rotaları Göster** onay kutusu → FASTEST alternatifleri
+  (sağlayıcının döndürdüğü kadar; toll bilinmiyorsa "Bilinmiyor").
+- **Özel Sipariş (Custom Order):** bölge + 3 ürün/miktar girip aynı analizi
+  önizleme olarak çalıştırır — ana simülasyon stoğu asla tüketilmez (Preview);
+  Execute yalnızca stok kopyası üzerinde hesaplar.
+- **Optimizer özeti:** en yakın depo karşılaştırması + tasarruf.
+
+### SEKME 3 — STOK HARİTASI
+- Ürün (SKU) + miktar + teslimat bölgesi seç.
+- Stok bulunan depolar tablosu: stok, mesafe, tahmini maliyet.
+- **İçgörü kutusu:** "en yakın depo her zaman en ucuz depo değildir"
+  gerçeğini bu sipariş için kanıtlar.
+- Ürünün depo-depo stok haritası (nokta büyüklüğü = stok).
+
+### SEKME 4 — ANALİZLER
+- Türkçe KPI tablosu + otomatik yorum.
+- **Karar su şelalesi (waterfall):** seçilen siparişte En Yakın Depo ile
+  Optimizer'ın maliyet bileşenlerini yan yana gösterir (gönderim, mesafe,
+  sürücü, toplama, toll, split, stok riski, SLA).
+- Senaryo karşılaştırması (varsa).
+
+### SEKME 5 — SPLIT ANALİZİ
+- Parçalanma problemi üzerine özel rapor: En Yakın vs Optimizer split
+  sayıları, önlenen split, önlenen paket/gönderim maliyeti.
+- Bölge bazında parçalanma tablosu (hangi bölgede sorun yoğun).
+
+### SEKME 6 — ROTA EKONOMİSİ
+- Seçilen sipariş için en yakın 5 deponun iki rota profili karşılaştırması:
+  FASTEST (ücretli yol dahil) vs NO_TOLL (ücretli yoldan kaçın).
+- Her satırda km, süre, toll ve toplam rota maliyeti + veri kaynağı
+  etiketi (HAVERSINE = tahmin, GOOGLE_ROUTES = gerçek yol).
+- Not: Google API anahtarı yoksa toll = 0 ve süreler tahminidir.
+
+### SEKME 7 — NE OLURDU TESTİ (sensitivity analysis)
+- Kaydırıcılar: km ücreti, gönderim çıkış, parçalama cezası, paketleme,
+  sürücü saatlik ücreti, stok kıtlığı ceza ağırlığı, safety stock oranı,
+  stok yokluğu olasılıkları (A/B/C), sipariş sayısı.
+- "Testi Çalıştır" → taban vs test karşılaştırması + otomatik yorum.
+- Akademik değer: parametre değişince kararların nasıl değiştiği.
+
+### SEKME 8 — SSS / METODOLOJİ
 - **Ne görürsün:** Türkiye'nin Marmara/Ege bölgesini kapsayan harita,
   26 depo noktası.
 - **Renklerin anlamı:**

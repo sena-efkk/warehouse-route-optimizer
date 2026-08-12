@@ -63,6 +63,7 @@ def main() -> None:
         )
         write_scenario_comparison(scenario_results, outputs / "scenario_comparison.csv")
         plot_scenario_comparison(scenario_results, outputs / "charts")
+        plot_scenario_comparison(scenario_results, outputs / "charts")
         print("\n=== Scenario comparison ===")
         for scenario, by_strategy in scenario_results.items():
             line = ", ".join(

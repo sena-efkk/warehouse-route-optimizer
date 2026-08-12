@@ -1,0 +1,23 @@
+﻿...F                                                                     [100%]
+================================== FAILURES ===================================
+___________ TestCoverageRanking.test_least_cost_split_covers_basket ___________
+
+self = <tests.test_coverage.TestCoverageRanking object at 0x000001B773E29BA0>
+
+    def test_least_cost_split_covers_basket(self):
+        ctx, order, customer = _build()
+        # remove SKU2 from C so no single warehouse covers everything
+        ctx.inventory.consume("C", "SKU2", 3)
+        split = least_cost_split(order, customer, ctx)
+        result = split["result"]
+        assert result.fulfilled
+>       assert len(result.assignments) >= 2  # must split (B has both; wait - B covers all!)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: assert 1 >= 2
+E        +  where 1 = len([ShipmentAssignment(warehouse_id='B', items=[OrderItem(sku='SKU1', quantity=2), OrderItem(sku='SKU2', quantity=2)], di...e, estimated_cost=23.2, route_provider='HAVERSINE', toll_cost=None, scarcity_cost=0.0, sla_cost=0.0, holding_cost=0.0)])
+E        +    where [ShipmentAssignment(warehouse_id='B', items=[OrderItem(sku='SKU1', quantity=2), OrderItem(sku='SKU2', quantity=2)], di...e, estimated_cost=23.2, route_provider='HAVERSINE', toll_cost=None, scarcity_cost=0.0, sla_cost=0.0, holding_cost=0.0)] = SourcingResult(order_id='O1', assignments=[ShipmentAssignment(warehouse_id='B', items=[OrderItem(sku='SKU1', quantity=...], warehouse_count=1, total_distance=1.0, estimated_cost=23.2, fulfilled=True, unfulfilled_items=[], strategy='Greedy').assignments
+
+tests\test_coverage.py:92: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_coverage.py::TestCoverageRanking::test_least_cost_split_covers_basket
+1 failed, 3 passed in 0.30s

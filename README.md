@@ -1,8 +1,53 @@
-# Özdilek Warehouse Sourcing & Order Splitting Simulation
+# Özdilek Warehouse Sourcing & Order Splitting Simulation (v3)
 
 Academic / business-presentation logistics simulation for Özdilek's 26-warehouse network.
 **This project does NOT contain real Özdilek sales or inventory data.** All demand,
 stock and cost values are explicitly labeled synthetic simulation assumptions.
+
+## v3 additions (inventory-aware ranking + real road routing + explainable plans)
+
+- **FULL/PARTIAL/NONE classification** (`src/inventory/availability.py`): per-item
+  quantity-level ATP checks, post-order remaining stock, safety-stock shortage.
+- **CandidateSelector** (`src/sourcing/candidate_selector.py`): inventory relevance
+  filter → SKU coverage → Haversine pre-filter (never shown on maps) → limited
+  candidate set; FULL warehouses are never filtered out.
+- **Fulfillment plan generator** (`src/sourcing/plan_generator.py`): single-warehouse
+  plans from FULL candidates + bounded pair/triple combinations; ranked strictly by
+  total fulfillment cost (route + split + scarcity + SLA) — no hard-coded priorities.
+- **OpenRouteService provider** (`src/routing/openrouteservice_route.py`): real road
+  distance/duration/geometry from the OSM road network; `OPENROUTESERVICE_API_KEY`
+  from the environment only; `NO_HIGHWAY_NO_TOLL` is the default route profile;
+  toll amounts are never faked (UNKNOWN unless the provider reports them).
+- **No straight-line routes**: the map draws road polylines only; without a routing
+  key it shows a "GERÇEK ROTA VERİSİ MEVCUT DEĞİL" notice and no lines.
+- **Plan explainer** (`src/explainability/plan_explainer.py`): "why #1 and not #2?"
+  metric table + narrative, "NEDEN #1?" reason-code bullets per plan, counterfactual
+  comparisons built from real computed values.
+- **Dashboard v3**: fulfillment-plan ranking panel (🥇🥈🥉), FULL/PARTIAL/NONE table
+  with post-order stock, numbered top-3 map markers, "🚗 Hızlı/Ücretli Rotaları Göster"
+  button, custom order preview (stock never consumed), route economy executive summary.
+- **.env.example**: API key placeholders (keys are never committed).
+
+## v2 additions (inventory intelligence + route economics + explainability)
+
+- **Inventory model**: on_hand / reserved / safety_stock / Available-To-Promise (ATP),
+  unit inventory cost (`src/inventory/`). Placement is ABC-driven and seeded.
+- **Granular cost engine**: dispatch + distance + driver/time + picking + packaging
+  + toll + split + inventory holding + stock scarcity + SLA + unfulfilled
+  (`src/simulation/cost.py`).
+- **Inventory-aware optimizer**: soft safety-stock constraint with ABC-weighted
+  scarcity penalty — the optimizer may prefer a farther warehouse to protect a
+  critical stock level.
+- **DecisionExplainer**: reason codes, Turkish "why" bullets, cost breakdown and
+  counterfactual ("what if the nearest solution were applied?") per order
+  (`src/explainability/`).
+- **Route profiles**: FASTEST / NO_TOLL / NO_HIGHWAY with Google RouteModifiers
+  mapping, toll estimation (UNKNOWN_TOLL_COST fallback), profile-aware route cache.
+- **Executive analytics**: total savings, split impact, savings distribution,
+  contribution uplift, biggest inventory opportunity (`src/analytics/executive.py`).
+- **Dashboard v2**: 8 Turkish tabs — Executive Summary, Order Sourcing (options
+  table + reasons + counterfactual), Stock Map (SKU search, nearest ≠ cheapest),
+  Analytics (waterfall chart), Split Analysis, Route Economics, What-If, FAQ.
 
 ---
 
@@ -92,7 +137,15 @@ All strategies share the `SourcingStrategy` interface and **never mutate invento
   with enough stock; intentionally naive, produces many shipments.
 - **GreedyStrategy (baseline 2):** repeatedly pick the warehouse covering the most
   remaining units (quantity-aware), tie-break by distance.
-- **OptimizationStrategy (OR-Tools CP-SAT):** exact MILP per order.
+- **OptimizationStrategy (OR-Tools CP-SAT):** exact MILP per order. Objective (v2):
+
+```
+min  Σ_w y[w]·(dispatch + packaging + km·c_km + minutes·c_min + toll + sla)
+   + Σ_{w,l} z[w,l]·(handling + picking)
+   + Σ_{w,l} breach[w,l]·scarcity_weight·abc_multiplier   (soft safety stock)
+   + Σ_{w,l} x[w,l]·holding_unit
+   + split_penalty·max(0, Σ y[w] − 1) + unfulfilled_weight·Σ s[l]
+```
 
 ## 6. Mathematical Model
 
@@ -148,10 +201,12 @@ avg/total cost, unfulfilled orders/items, split-vs-non-split cost premium.
 ## 10. Routing Modes
 
 - **SIMULATION_FAST** (default): Haversine only; used for large Monte Carlo runs.
-- **REAL_ROUTE**: Haversine picks the 5 nearest candidates, Google Routes computes
-  real road distance/duration for them (SQLite cache, rounded coordinate buckets).
-  Falls back to `HAVERSINE_FALLBACK` on any API failure. Requires
-  `GOOGLE_MAPS_API_KEY` in the environment — never in code.
+- **REAL_ROUTE**: candidate filtering + real road routing via OpenRouteService
+  (free, OSM road network) or Google Routes; SQLite cache keyed by
+  profile+mode+vehicle; safe `HAVERSINE_FALLBACK` that never fakes road geometry.
+  Default profile: `NO_HIGHWAY_NO_TOLL` (free, avoids highways).
+  API keys only from the environment (`OPENROUTESERVICE_API_KEY`,
+  `GOOGLE_MAPS_API_KEY`), never in code — see `.env.example`.
 
 ## 11. Running the Project
 

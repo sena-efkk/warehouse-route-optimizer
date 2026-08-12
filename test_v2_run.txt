@@ -1,0 +1,57 @@
+﻿.....................................................F....               [100%]
+================================== FAILURES ===================================
+________________ TestExplainer.test_reason_code_split_avoided _________________
+
+self = <tests.test_v2.TestExplainer object at 0x0000021F1F13A0D0>
+
+    def test_reason_code_split_avoided(self):
+        # A only SKU1 (near), B only SKU2, C (farther) has both -> optimizer consolidates at C
+        warehouses = [
+            Warehouse("A", "A", 40.000, 29.000, "SATELLITE"),
+            Warehouse("B", "B", 40.100, 29.100, "SATELLITE"),
+            Warehouse("C", "C", 40.300, 29.300, "HUB"),
+        ]
+        inventory = InventoryState(
+            [InventoryRecord("A", "SKU1", 5),
+             InventoryRecord("B", "SKU2", 5),
+             InventoryRecord("C", "SKU1", 5), InventoryRecord("C", "SKU2", 5)]
+        )
+        config = load_config()
+        customer = Customer("C1", 40.005, 29.005, "TEST")
+        products = {"SKU1": Product("SKU1", "C", "A", 0.9, 1, 1), "SKU2": Product("SKU2", "C", "B", 0.5, 1, 1)}
+        ctx = SourcingContext(warehouses=warehouses, inventory=inventory,
+                              distance_provider=None, cost_model=CostModel(config),
+                              config=config, products=products)
+        order = Order("O1", "C1", datetime(2025, 1, 1), [OrderItem("SKU1", 1), OrderItem("SKU2", 1)], "STANDARD")
+        results = {
+>           "NearestAvailable": NearestAvailableStrategy().source(order, customer, ctx),
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            "Optimizer": OptimizationStrategy().source(order, customer, ctx),
+        }
+
+tests\test_v2.py:132: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\sourcing\nearest_warehouse.py:24: in source
+    ranked = sorted(
+src\sourcing\nearest_warehouse.py:26: in <lambda>
+    key=lambda w: ctx.distance_km(w.warehouse_id, customer),
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = SourcingContext(warehouses=[Warehouse(warehouse_id='A', name='A', latitude=40.0, longitude=29.0, type='SATELLITE', cap...bc_segment='B', popularity_score=0.5, unit_weight=1, unit_volume=1, handling_cost=0.0, sale_price=0.0, unit_cost=0.0)})
+warehouse_id = 'A'
+customer = Customer(customer_id='C1', latitude=40.005, longitude=29.005, region='TEST')
+
+    def distance_km(self, warehouse_id: str, customer: Customer) -> float:
+        info = self.distance_info.get(warehouse_id)
+        if info is not None:
+            return float(info.distance_km)
+        wh = self.warehouse_by_id(warehouse_id)
+>       return self.distance_provider.distance(customer.location, wh.location)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'NoneType' object has no attribute 'distance'
+
+src\sourcing\base.py:64: AttributeError
+=========================== short test summary info ===========================
+FAILED tests/test_v2.py::TestExplainer::test_reason_code_split_avoided - Attr...
+1 failed, 57 passed in 141.39s (0:02:21)

@@ -21,7 +21,10 @@ from src.distance.haversine import HaversineDistanceProvider, haversine_km
 from src.domain.models import Customer, GeoPoint, Order, Warehouse
 from src.routing.base import CostMatrixEntry, RouteInfo, RouteProvider
 from src.routing.cache import RouteCache
+from src.routing.google_routes import GoogleRoutesProvider
 from src.routing.haversine_route import HaversineRouteProvider
+from src.routing.openrouteservice_route import OpenRouteServiceRouteProvider
+from src.routing.route_profiles import RouteProfile
 from src.simulation.cost import CostModel
 
 
@@ -47,15 +50,32 @@ class RoutingService:
             config.get("routing.cache_db", "data/outputs/route_cache.sqlite"),
             precision=int(config.get("routing.cache_rounding_precision", 3)),
         )
+        mode = str(config.get("routing.provider", "AUTO")).upper()
+        provider: RouteProvider = haversine
+        if mode in ("AUTO", "OPENROUTESERVICE") and OpenRouteServiceRouteProvider.configured():
+            provider = OpenRouteServiceRouteProvider(ors_profile=str(config.get("routing.ors_profile", "driving-car")))
+        elif mode in ("AUTO", "GOOGLE_ROUTES") and GoogleRoutesProvider.configured():
+            provider = google_provider or GoogleRoutesProvider(
+                ask_toll_estimate=bool(config.get("routing.ask_toll_estimate", True)),
+                vehicle_type=str(config.get("routing.vehicle_type", "TRUCK")),
+            )
+        elif mode == "GOOGLE_ROUTES" and not GoogleRoutesProvider.configured():
+            provider = haversine  # honest fallback: no key, no pretending
         return cls(
-            provider=google_provider or haversine,
+            provider=provider,
             cache=cache,
             travel_mode=str(config.get("routing.travel_mode", "DRIVE")),
         )
 
-    def get_route(self, origin: GeoPoint, destination: GeoPoint) -> RouteInfo:
+    def get_route(
+        self,
+        origin: GeoPoint,
+        destination: GeoPoint,
+        route_profile: str = "NO_HIGHWAY_NO_TOLL",
+        vehicle_type: str = "TRUCK",
+    ) -> RouteInfo:
         if self.cache is not None:
-            cached = self.cache.get(origin, destination, self.travel_mode)
+            cached = self.cache.get(origin, destination, self.travel_mode, route_profile, vehicle_type)
             if cached is not None:
                 return RouteInfo(
                     origin=origin,
@@ -65,20 +85,34 @@ class RoutingService:
                     polyline=cached["polyline"],
                     provider=cached["provider"],
                     cache_hit=True,
+                    route_profile=route_profile,
+                    toll_cost=cached.get("toll_cost"),
+                    toll_currency=cached.get("toll_currency"),
+                    toll_cost_type=cached.get("toll_cost_type"),
+                    uses_toll=cached.get("uses_toll"),
+                    uses_highway=cached.get("uses_highway"),
+                    vehicle_type=vehicle_type,
                 )
         try:
-            route = self.provider.get_route(origin, destination)
+            route = self.provider.get_route(origin, destination, route_profile)
         except Exception:  # noqa: BLE001 - provider failures must not crash the simulation
             haversine = HaversineRouteProvider()
-            route = haversine.get_route(origin, destination)
+            route = haversine.get_route(origin, destination, route_profile)
             route = RouteInfo(
                 origin=route.origin,
                 destination=route.destination,
                 distance_meters=route.distance_meters,
                 duration_seconds=route.duration_seconds,
-                polyline=route.polyline,
+                polyline=None,  # NEVER fake real road geometry
                 provider="HAVERSINE_FALLBACK",
                 cache_hit=False,
+                route_profile=route_profile,
+                toll_cost=None,
+                toll_currency=None,
+                toll_cost_type="UNKNOWN",
+                uses_toll=None,
+                uses_highway=None,
+                vehicle_type=vehicle_type,
             )
         if self.cache is not None and route.provider != "HAVERSINE_FALLBACK":
             self.cache.put(
@@ -88,16 +122,26 @@ class RoutingService:
                     "duration_seconds": route.duration_seconds,
                     "polyline": route.polyline,
                     "provider": route.provider,
+                    "toll_cost": route.toll_cost,
+                    "toll_currency": route.toll_currency,
+                    "toll_cost_type": route.toll_cost_type,
+                    "uses_toll": route.uses_toll,
+                    "uses_highway": route.uses_highway,
+                    "expires_at": route.expires_at,
                 },
+                route_profile=route_profile,
+                vehicle_type=vehicle_type,
             )
         return route
 
-    def get_route_matrix(self, origins: list[GeoPoint], destinations: list[GeoPoint]) -> list[list[RouteInfo]]:
+    def get_route_matrix(
+        self, origins: list[GeoPoint], destinations: list[GeoPoint], route_profile: str = "FASTEST"
+    ) -> list[list[RouteInfo]]:
         try:
-            matrix = self.provider.get_route_matrix(origins, destinations)
+            matrix = self.provider.get_route_matrix(origins, destinations, route_profile)
         except Exception:  # noqa: BLE001
             haversine = HaversineRouteProvider()
-            matrix = haversine.get_route_matrix(origins, destinations)
+            matrix = haversine.get_route_matrix(origins, destinations, route_profile)
         # fill cache for non-fallback rows
         if self.cache is not None:
             for o, row in zip(origins, matrix):
@@ -108,7 +152,10 @@ class RoutingService:
                             "duration_seconds": route.duration_seconds,
                             "polyline": route.polyline,
                             "provider": route.provider,
-                        })
+                            "toll_cost": route.toll_cost,
+                            "toll_currency": route.toll_currency,
+                            "expires_at": route.expires_at,
+                        }, route_profile=route_profile)
         return matrix
 
     def stats(self) -> dict[str, int]:
@@ -125,9 +172,10 @@ class HybridDistanceAdapter(IDistanceProvider):
 
     name = "HYBRID_ROUTE"
 
-    def __init__(self, service: RoutingService, candidate_count: int = 5):
+    def __init__(self, service: RoutingService, candidate_count: int = 5, default_profile: str = "NO_HIGHWAY_NO_TOLL"):
         self.service = service
         self.candidate_count = candidate_count
+        self.default_profile = default_profile
         self.haversine = HaversineDistanceProvider()
 
     def candidates(
@@ -148,18 +196,43 @@ class HybridDistanceAdapter(IDistanceProvider):
         info: dict[str, DistanceInfo] = {}
         for wh in warehouses:
             if wh.warehouse_id in candidate_ids:
-                route = self.service.get_route(customer.location, wh.location)
+                route = self.service.get_route(customer.location, wh.location, self.default_profile)
                 info[wh.warehouse_id] = DistanceInfo(
                     distance_km=round(route.distance_km, 3),
                     duration_minutes=round(route.duration_seconds / 60.0, 1) if route.duration_seconds else None,
                     provider=route.provider,
                     cache_hit=route.cache_hit,
                     polyline=route.polyline,
+                    route_profile=route.route_profile,
+                    toll_cost=route.toll_cost,
+                    toll_currency=route.toll_currency,
+                    toll_cost_type=route.toll_cost_type,
+                    uses_toll=route.uses_toll,
+                    uses_highway=route.uses_highway,
                 )
             else:
                 km = haversine_km(customer.latitude, customer.longitude, wh.latitude, wh.longitude)
                 info[wh.warehouse_id] = DistanceInfo(distance_km=round(km, 3), provider="HAVERSINE")
         return info
+
+    def dual_route_info(self, customer: Customer, wh: Warehouse) -> list[DistanceInfo]:
+        """FASTEST + NO_TOLL routes for route economics display."""
+        out = []
+        for profile in ("FASTEST", "NO_TOLL"):
+            route = self.service.get_route(customer.location, wh.location, route_profile=profile)
+            out.append(
+                DistanceInfo(
+                    distance_km=round(route.distance_km, 3),
+                    duration_minutes=round(route.duration_seconds / 60.0, 1) if route.duration_seconds else None,
+                    provider=route.provider,
+                    cache_hit=route.cache_hit,
+                    polyline=route.polyline,
+                    route_profile=profile,
+                    toll_cost=route.toll_cost,
+                    toll_currency=route.toll_currency,
+                )
+            )
+        return out
 
     def build_cost_matrix(
         self,

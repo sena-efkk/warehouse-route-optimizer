@@ -108,6 +108,7 @@ def main() -> None:
         strategies,
         distance_provider,
         routing_builder=routing_builder,
+        products=dataset.products,
     )
 
     print(f"\n=== Strategy Comparison (seed={config.get('simulation.seed')}, "

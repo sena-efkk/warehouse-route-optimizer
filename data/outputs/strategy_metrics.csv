@@ -1,4 +1,4 @@
-﻿strategy,total_orders,fulfilled_orders,fulfillment_rate,single_warehouse_orders,split_orders,split_rate,average_warehouses_per_order,max_warehouses_per_order,average_distance_km,total_distance_km,average_cost_per_order,total_estimated_cost,unfulfilled_order_count,unfulfilled_item_count,average_split_order_cost,average_nonsplit_order_cost,split_cost_premium_pct
-NearestAvailable,5000,4635,0.927,2357,2643,0.5286,1.721,5,122.659,613296.451,202.65,1013252.76,365,537,293.85,100.39,192.72
-Greedy,5000,4637,0.9274,3678,1322,0.2644,1.293,5,117.376,586880.279,186.2,930999.09,363,535,340.16,130.86,159.94
-Optimizer,5000,4637,0.9274,3393,1607,0.3214,1.358,5,106.162,530811.598,170.59,852937.11,363,535,278.13,119.65,132.45
+﻿strategy,total_orders,fulfilled_orders,fulfillment_rate,single_warehouse_orders,split_orders,split_rate,average_warehouses_per_order,max_warehouses_per_order,average_distance_km,total_distance_km,average_cost_per_order,total_estimated_cost,unfulfilled_order_count,unfulfilled_item_count,average_split_order_cost,average_nonsplit_order_cost,split_cost_premium_pct,average_scarcity_cost,average_sla_cost,average_holding_cost,average_kargo_cost
+NearestAvailable,5000,4635,0.927,2357,2643,0.5286,1.721,5,122.659,613296.451,4201.83,21009130.26,365,537,5750.4,2465.35,133.25,6.74,52.2,0.49,3652.59
+Greedy,5000,4637,0.9274,3678,1322,0.2644,1.293,5,117.376,586880.279,4193.15,20965748.69,363,535,6971.23,3194.61,118.22,7.03,57.02,0.49,3668.23
+Optimizer,5000,4637,0.9274,3679,1321,0.2642,1.283,4,112.657,563282.819,4163.37,20816863.85,363,535,6827.12,3206.91,112.89,5.41,54.47,0.48,3659.78

@@ -172,6 +172,7 @@ def order_explanation(order_id: str) -> dict:
     order = next(o for o in dataset.orders if o.order_id == order_id)
     customer = dataset.customer_by_id()[order.customer_id]
     ctx = make_ctx()
+    ctx.customer = customer
     results = {s.name: s.source(order, customer, ctx) for s in get_strategies()}
     explanation = explain(ctx, order, customer, results)
     return {
@@ -182,6 +183,45 @@ def order_explanation(order_id: str) -> dict:
     }
 
 
+def plan_carriers(plan, ctx) -> list[dict]:
+    """Kargo firmasi bilgisi per plan - depoya atanan TUM satirlarin toplam desisi baz alinir (sepet bazli)."""
+    from src.shipping.carrier_service import CarrierService
+
+    svc = CarrierService(ctx.config)
+    rows = []
+    for wid, items in plan.allocations.items():
+        kalemler = [(ctx.products[i.sku], i.quantity) for i in items if ctx.products.get(i.sku) is not None]
+        if not kalemler:
+            continue
+        carrier = svc.assign_for_shipment(kalemler)
+        rows.append(
+            {
+                "warehouse_id": wid,
+                "atana_kargo": carrier.atana_kargo if carrier else "Kargo tanımlı değil (kategori eşlenmedi)",
+                "kargo_maliyeti": carrier.toplam_maliyet if carrier else 0.0,
+                "desi": carrier.hesaplanan_desi if carrier else 0,
+                "teslimat": carrier.teslimat_taahhudu if carrier else "-",
+                "kaynak": carrier.kaynak if carrier else "",
+            }
+        )
+    return rows
+
+
+def carrier_distribution(results) -> dict:
+    from collections import Counter
+
+    counter: Counter = Counter()
+    total_cost = 0.0
+    assigned = 0
+    for r in results:
+        for a in r.assignments:
+            if a.atana_kargo:
+                counter[a.atana_kargo] += 1
+                assigned += 1
+                total_cost += a.kargo_maliyeti
+    return {"counts": dict(counter), "assigned": assigned, "total_cost": total_cost}
+
+
 @st.cache_data(show_spinner=False)
 def order_plan_analysis(order_id: str) -> dict:
     """v3 plan pipeline: availability -> candidates -> plans -> explanation."""
@@ -189,6 +229,7 @@ def order_plan_analysis(order_id: str) -> dict:
     order = next(o for o in dataset.orders if o.order_id == order_id)
     customer = dataset.customer_by_id()[order.customer_id]
     ctx = make_ctx()
+    ctx.customer = customer
     candidates = select_candidates(order, customer, ctx)
     plans = generate_plans(order, customer, ctx, candidates=candidates)
     partial = generate_partial_report(order, customer, ctx, candidates=candidates)
@@ -373,6 +414,20 @@ def main() -> None:
             unsafe_allow_html=True,
         )
 
+        # Kargo firmasi dagilimi (Optimizer kararlari uzerinden)
+        opt_results = comparison.order_results.get("Optimizer", [])
+        cdist = carrier_distribution(opt_results)
+        if cdist["assigned"] > 0:
+            st.markdown("### Kargo firması dağılımı (Optimizer kararları — sentetik tarife)")
+            rows_c = []
+            for firma, adet in sorted(cdist["counts"].items(), key=lambda kv: -kv[1]):
+                rows_c.append({"Kargo firması": firma, "Sipariş/gönderi sayısı": adet,
+                               "Pay (%)": round(adet / cdist["assigned"] * 100, 1)})
+            st.dataframe(pd.DataFrame(rows_c), use_container_width=True, hide_index=True)
+            st.caption(f"Kargo atanan gönderi: {cdist['assigned']} | Tahmini toplam kargo maliyeti: "
+                       f"{cdist['total_cost']:,.0f} simülasyon birimi "
+                       "(fiyat matrisi kargo_tarifeleri.json — sentetik varsayımdır)")
+
     # ===================================================================
     with t2:
         st.subheader("Sipariş Kaynaklandırma — Depo Sıralaması, Rota ve Gerekçe")
@@ -435,15 +490,23 @@ def main() -> None:
             source_label = "Tek depo" if plan.source == "SINGLE" else "Kombinasyon (split)"
             bullets = "<br>".join(f"✓ {b}" for b in expl.bullets)
             warnings = "<br>".join(f"⚠ {w}" for w in expl.warnings)
+            carriers = plan_carriers(plan, analysis["ctx"])
+            carrier_html = "<br>".join(
+                f"{c['warehouse_id']}: <b>{c['atana_kargo']}</b> — desi {c['desi']} — "
+                f"kargo {c['kargo_maliyeti']:.1f} birim ({c['teslimat']})"
+                + (f" [{c['kaynak']}]" if c["kaynak"] else "")
+                for c in carriers
+            )
             st.markdown(
                 f'<div class="card strategy-card" style="border-left-color:{COLORS["Optimizer"] if idx == 0 else "#7F8C8D"};">'
                 f"<h4>{medal} #{idx + 1} — {plan.warehouses_used[0] if len(plan.warehouses_used) == 1 else '+'.join(plan.warehouses_used)} "
                 f"({source_label})</h4>"
                 f"<p>Gönderi: {plan.shipments} | Mesafe: {item['distance_km']:.1f} km | Süre: {item['duration_max']:.0f} dk | "
                 f"Karşılama: %{plan.coverage * 100:.0f}</p>"
-                f"<p>Rota maliyeti: <b>{plan.route_cost:.1f}</b> | Split: {plan.split_cost:.1f} | "
-                f"Stok riski: <b>{plan.inventory_risk:.1f}</b> | SLA: {plan.sla_cost:.1f} → "
-                f"<b>Toplam: {plan.total_cost:.1f}</b></p>"
+                f"<p>Rota (kargo hariç): <b>{plan.route_cost:.1f}</b> | Kargo: <b>{plan.kargo_cost:.1f}</b> | "
+                f"Split: {plan.split_cost:.1f} | Stok riski: {plan.inventory_risk:.1f} | SLA: {plan.sla_cost:.1f} | "
+                f"Stok taşıma: {plan.holding_cost:.1f} → <b>Toplam: {plan.total_cost:.1f}</b></p>"
+                f"<p>Kargo (dahil): {carrier_html}</p>"
                 f'<div class="explain"><b>NEDEN #{idx + 1}?</b><br>{bullets}'
                 + (f"<br>{warnings}" if warnings else "")
                 + "</div></div>",
@@ -571,6 +634,7 @@ def main() -> None:
                                                  "latitude": cust_lat, "longitude": cust_lon, "location": None})()
                 ctx = make_ctx()
                 custom_customer.location = type("P", (), {"latitude": cust_lat, "longitude": cust_lon})()
+                ctx.customer = custom_customer
                 cplans = generate_plans(custom_order, custom_customer, ctx)
                 cpartial = generate_partial_report(custom_order, custom_customer, ctx)
                 st.markdown(f"**{c_region}** bölgesine {sum(q for _, q in custom_items)} adet ürün için üretilen planlar:")
@@ -617,6 +681,21 @@ def main() -> None:
 
         inv = dataset.inventory_state()
         cost_model = CostModel(config)
+        sku_product = next((p for p in dataset.products if p.sku == sku), None)
+        if sku_product is not None:
+            st.markdown(
+                f'<div class="card"><p><b>{sku}:</b> boyut {sku_product.unit_length_cm:.0f}x{sku_product.unit_width_cm:.0f}'
+                f"x{sku_product.unit_height_cm:.0f} cm | ağırlık {sku_product.unit_weight:.2f} kg | "
+                f"<b>desi {sku_product.desi}</b> | kategori {sku_product.category}</p>"
+                + (
+                    "<p><b>Kargo:</b> uygun firma tanımlı değil (bu kategori için) — standart maliyetle devam edilir</p>"
+                    if config.get("shipping.enabled", False)
+                    and config.get("shipping.category_map", {}).get(sku_product.category) is None
+                    else ""
+                )
+                + "</div>",
+                unsafe_allow_html=True,
+            )
         candidates = []
         for w in dataset.warehouses:
             stock = inv.get(w.warehouse_id, sku)
@@ -661,6 +740,8 @@ def main() -> None:
                 "average_cost_per_order": "Ort. maliyet/sipariş", "total_estimated_cost": "Toplam maliyet",
                 "unfulfilled_order_count": "Karşılanamayan", "average_split_order_cost": "Maliyet (parçalı)",
                 "average_nonsplit_order_cost": "Maliyet (tek parça)",
+                "average_scarcity_cost": "Ort. stok riski", "average_sla_cost": "Ort. SLA cezası",
+                "average_kargo_cost": "Ort. kargo maliyeti", "average_holding_cost": "Ort. stok taşıma",
             }
         ).replace({"NearestAvailable": "En Yakın Depo", "Greedy": "Açgözlü", "Optimizer": "Optimizasyon"})
         display["Karşılama (%)"] = (display["Karşılama (%)"] * 100).round(2)
@@ -822,6 +903,18 @@ def main() -> None:
             cost_model = CostModel(config)
             re_fast_cost = cost_model.shipment_cost(re_fast.distance_km, 1, (re_fast.duration_seconds or 0) / 60, re_fast.toll_cost)
             re_free_cost = cost_model.shipment_cost(re_free.distance_km, 1, (re_free.duration_seconds or 0) / 60, re_free.toll_cost)
+            re_kalemler = [(re_ctx.products[i.sku], i.quantity) for i in re_o.items if re_ctx.products.get(i.sku) is not None]
+            carrier_line = ""
+            if re_kalemler:
+                from src.shipping.carrier_service import CarrierService
+
+                carrier = CarrierService(config).assign_for_shipment(re_kalemler)
+                if carrier:
+                    carrier_line = (f"<p><b>Kargo:</b> {carrier.atana_kargo} — desi {carrier.hesaplanan_desi} — "
+                                    f"{carrier.toplam_maliyet:.2f} TL — {carrier.teslimat_taahhudu} "
+                                    f"(kaynak: {carrier.kaynak})</p>")
+                else:
+                    carrier_line = "<p><b>Kargo:</b> Kategori kargo tarifesine eşlenmedi — kargo maliyeti hesaba katılmadı</p>"
             st.markdown(
                 f'<div class="card"><h4>Önerilen depo: {re_wid}</h4>'
                 f"<p><b>Varsayılan rota (ücretsiz, otobansız):</b> {re_free.distance_km:.1f} km / "
@@ -830,6 +923,7 @@ def main() -> None:
                 f"{(re_fast.duration_seconds or 0) / 60:.0f} dk — maliyet {re_fast_cost:.1f}</p>"
                 f"<p><b>Maliyet farkı:</b> {re_free_cost - re_fast_cost:+.1f} | "
                 f"<b>Zaman farkı:</b> {((re_free.duration_seconds or 0) - (re_fast.duration_seconds or 0)) / 60:+.0f} dk</p>"
+                f"{carrier_line}"
                 f"<p>Veri kaynağı: {'OPENROUTESERVICE' if OpenRouteServiceRouteProvider.configured() else ('GOOGLE_ROUTES' if GoogleRoutesProvider.configured() else 'HAVERSINE tahmini')}</p></div>",
                 unsafe_allow_html=True,
             )
@@ -856,6 +950,8 @@ def main() -> None:
             st.markdown("**Stok ve Risk Ayarları**")
             c_scarcity = st.slider("Stok kıtlığı ceza ağırlığı", 0.0, 300.0, float(config.get("inventory.scarcity_penalty_weight", 60.0)), 10.0)
             c_safety = st.slider("Safety stock oranı (%)", 0.0, 0.5, float(config.get("inventory.safety_stock_percent", 0.15)), 0.05)
+            c_carrier = st.slider("Kargo tarife çarpanı", 0.5, 3.0, float(config.get("shipping.tariff_multiplier", 1.0)), 0.1,
+                                  help="SENTETİK duyarlılık: tüm kargo firması fiyatlarını çarpar (ör. MNG pahalılaşırsa sistem Yurtiçi'ne kayar mı?)")
             so_a = st.slider("A ürünü stok yokluğu", 0.0, 0.5, float(config.get("inventory.stockout_probability.A", 0.05)), 0.01)
             so_b = st.slider("B ürünü stok yokluğu", 0.0, 0.6, float(config.get("inventory.stockout_probability.B", 0.15)), 0.01)
             so_c = st.slider("C ürünü stok yokluğu", 0.0, 0.7, float(config.get("inventory.stockout_probability.C", 0.35)), 0.01)
@@ -868,6 +964,7 @@ def main() -> None:
                                  "split_penalty": c_split, "driver_cost_per_hour": c_driver},
                         "inventory": {"scarcity_penalty_weight": c_scarcity, "safety_stock_percent": c_safety,
                                       "stockout_probability": {"A": so_a, "B": so_b, "C": so_c}},
+                        "shipping": {"tariff_multiplier": c_carrier},
                     },
                     n_orders,
                 )

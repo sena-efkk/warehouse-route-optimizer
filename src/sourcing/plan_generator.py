@@ -33,11 +33,13 @@ class FulfillmentPlan:
     warehouses_used: list[str]
     shipments: int
     allocations: dict[str, list[OrderItem]] = field(default_factory=dict)
-    route_cost: float = 0.0
+    route_cost: float = 0.0        # dispatch+paketleme+mesafe+sürücü+toplama+toll (kargo hariç)
+    kargo_cost: float = 0.0        # kargo firmasi ucreti (sentetik tarife)
     split_cost: float = 0.0
     inventory_risk: float = 0.0
     sla_cost: float = 0.0
-    total_cost: float = 0.0
+    holding_cost: float = 0.0
+    total_cost: float = 0.0        # route + kargo + split + risk + sla + holding
     source: str = "SINGLE"          # SINGLE | COMBINATION
     coverage: float = 1.0
 
@@ -46,6 +48,7 @@ class FulfillmentPlan:
             "warehouses_used": "+".join(self.warehouses_used) if self.warehouses_used else "-",
             "shipments": self.shipments,
             "route_cost": round(self.route_cost, 2),
+            "kargo_cost": round(self.kargo_cost, 2),
             "split_cost": round(self.split_cost, 2),
             "inventory_risk": round(self.inventory_risk, 2),
             "sla_cost": round(self.sla_cost, 2),
@@ -61,24 +64,35 @@ def _plan_from_assignments(
     allocations: dict[str, list[OrderItem]],
     source: str,
 ) -> FulfillmentPlan:
+    """Component breakdown so the UI math adds up transparently:
+
+    total = route + kargo + split + inventory_risk + sla + holding
+    (route = dispatch+paketleme+mesafe+sürücü+toplama+toll; kargo ayrı satirda)
+    """
     used = {wid: items for wid, items in allocations.items() if items}
-    assignments = [
-        build_assignment(ctx, customer, wid, items, order)
-        for wid, items in used.items()
-    ]
-    route_cost = sum(a.estimated_cost for a in assignments)
-    split_cost = ctx.cost_model.split_penalty * (len(assignments) - 1) if len(assignments) > 1 else 0.0
-    inventory_risk = sum(a.scarcity_cost for a in assignments)
-    sla_cost = sum(a.sla_cost for a in assignments)
+    cost = ctx.cost_model
+    route = kargo = risk = sla = holding = 0.0
+    for wid, items in used.items():
+        a = build_assignment(ctx, customer, wid, items, order)
+        route += cost.shipment_cost(
+            a.distance_km, len(items), a.duration_minutes, a.toll_cost
+        )
+        kargo += a.kargo_maliyeti
+        risk += a.scarcity_cost
+        sla += a.sla_cost
+        holding += a.holding_cost
+    split = cost.split_penalty * (len(used) - 1) if len(used) > 1 else 0.0
     return FulfillmentPlan(
         warehouses_used=sorted(used.keys()),
-        shipments=len(assignments),
+        shipments=len(used),
         allocations=used,
-        route_cost=round(route_cost, 2),
-        split_cost=round(split_cost, 2),
-        inventory_risk=round(inventory_risk, 2),
-        sla_cost=round(sla_cost, 2),
-        total_cost=round(route_cost + split_cost + sla_cost, 2),
+        route_cost=round(route, 2),
+        kargo_cost=round(kargo, 2),
+        split_cost=round(split, 2),
+        inventory_risk=round(risk, 2),
+        sla_cost=round(sla, 2),
+        holding_cost=round(holding, 2),
+        total_cost=round(route + kargo + split + risk + sla + holding, 2),
         source=source,
     )
 

@@ -1,8 +1,44 @@
-# Özdilek Warehouse Sourcing & Order Splitting Simulation (v3)
+# Özdilek Warehouse Sourcing & Order Splitting Simulation (v4)
 
 Academic / business-presentation logistics simulation for Özdilek's 26-warehouse network.
 **This project does NOT contain real Özdilek sales or inventory data.** All demand,
 stock and cost values are explicitly labeled synthetic simulation assumptions.
+
+## v4 additions (Navlungo-style carrier engine: desi + rules + token)
+
+- **Desi engine** (`src/shipping/tariffs.py`): cargo-standard formula
+  `(en*boy*yükseklik)/3000`, `max(desi, ağırlık)` rounded up; rule engine picks the
+  cheapest eligible carrier per category (`kargo_tarifeleri.json`, config-driven).
+  Carriers can declare a `max_desi` cap so oversized shipments are excluded from
+  standard/express carriers even when the category would otherwise match.
+- **Shipment-level (basket) desi** (`hesapla_sevkiyat_desi`): desi is summed across
+  *every line and its quantity* in a shipment, not just one unit of the heaviest
+  line — a 10-unit line is no longer priced as if it were a single unit.
+- **CarrierService** (`src/shipping/carrier_service.py`): maps catalog categories to
+  tariff categories, applies a configurable synthetic tariff multiplier, attaches a
+  `CarrierAssignment` (firma, desi, maliyet, SLA gün, kaynak) to every shipment via
+  `assign_for_shipment(items)`. When no carrier matches the category/size, a
+  configurable `shipping.fallback_tariff` standard cost applies instead of silently
+  costing the shipment at 0 (previous behavior contradicted its own docstring).
+- **Navlungo token layer** (`src/shipping/token.py`): real `oauth/token` POST via
+  `NAVLUNGO_USERNAME/PASSWORD/BASE_URL` env vars; without credentials it returns an
+  explicitly labeled `SIMULATION_TOKEN_...` — live vs simulation never mixed.
+- **Products carry dimensions** (cm) so desi is computed at order time — the
+  "Özdilek doesn't store desi" problem is solved dynamically.
+- **Dashboard v4**: carrier shown per shipment in plan cards (basket-level desi),
+  desi on the stock map, carrier-distribution panel in the executive summary,
+  carrier line in route economy, synthetic tariff-multiplier slider in What-If.
+- **Cost-component visibility**: `order_results.csv` / `strategy_metrics.csv` now
+  expose per-order and per-strategy scarcity, SLA, holding and cargo cost
+  aggregates (previously only visible live in dashboard plan cards).
+
+> Note: the tariff matrix values are synthetic assumptions. In the standalone demo
+> (`scripts/kargo_demo.py`) they are printed as TL (carrier market convention); inside
+> the simulation engine they are treated as simulation units so that all cost
+> components stay in one consistent currency. `kaynak` values are `SIMULATION_TARIFF`
+> (local synthetic tariff matched) or `STANDARD_FALLBACK` (no carrier matched, standard
+> fallback cost applied); `REAL_TARIFF` is reserved for a future live Navlungo tariff
+> feed and is never emitted by the current code.
 
 ## v3 additions (inventory-aware ranking + real road routing + explainable plans)
 

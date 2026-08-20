@@ -150,10 +150,41 @@ routing:
   cache_db: data/outputs/route_cache.sqlite
   cache_rounding_precision: 3      # cache key bucket precision (decimal places)
   travel_mode: DRIVE
+  # v4: duration estimate for SIMULATION_FAST mode (feeds SLA + driver cost)
+  haversine_assumed_speed_kmh: 50
   # v2: route profiles
   route_profiles: [FASTEST, NO_TOLL, NO_HIGHWAY, NO_HIGHWAY_NO_TOLL]
   ask_toll_estimate: true          # extraComputations=TOLLS when API available
   vehicle_type: TRUCK
+
+# v4: kargo firmasi secimi (desi + kurallar motoru)
+# Fiyatlar kargo_tarifeleri.json icindeki SENTETIK degerlerdir; gercek sozlesme
+# tarifeleri degildir. category_map: katalog kategorisi -> tarife kategorisi.
+shipping:
+  enabled: true
+  tariffs_file: kargo_tarifeleri.json
+  category_map:
+    TEKSTIL: Tekstil
+    GIYIM: Tekstil
+    EV: Buyuk_Ev_Yasam
+    MUTF_UK: Ev_Tekstili
+    KOZMETIK: Ev_Tekstili
+    ELEKTRONIK: Elektronik
+    OYUNCAK: Oyuncak
+    SPOR: Spor
+    KIRTASIYE: Kırtasiye
+  tariff_multiplier: 1.0   # sensitivity analysis: tum firma ucretleri carpani (sentetik)
+  # kategori/boyut hicbir firmaya uymadiginda (max_desi asimi veya eslenmemis
+  # tarife kategorisi) uygulanan standart ucret; kural motorunu durdurmaz.
+  fallback_tariff:
+    taban_fiyat_1_desi: 75.0
+    ek_desi_ucreti: 7.5
+    teslimat_sla_gun: 4
+  token:
+    navlungo_base_url: https://navlungo.com
+    navlungo_base_url_env: NAVLUNGO_BASE_URL
+    username_env: NAVLUNGO_USERNAME
+    password_env: NAVLUNGO_PASSWORD
 
 monte_carlo:
   seed_range: [1, 8]

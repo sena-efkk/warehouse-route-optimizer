@@ -124,8 +124,10 @@ def compare_plans(
         ("Gönderi sayısı", lambda p: str(p.shipments)),
         ("Toplam mesafe (km)", lambda p: plan_distance_km(p, ctx, customer)),
         ("Süre (max dk)", lambda p: plan_duration_max(p, ctx) or "-"),
-        ("Rota maliyeti", lambda p: round(p.route_cost, 1)),
+        ("Rota maliyeti (kargo hariç)", lambda p: round(p.route_cost, 1)),
+        ("Kargo maliyeti", lambda p: round(p.kargo_cost, 1)),
         ("Stok riski", lambda p: round(p.inventory_risk, 1)),
+        ("SLA", lambda p: round(p.sla_cost, 1)),
         ("Split", lambda p: round(p.split_cost, 1)),
         ("Toplam maliyet", lambda p: round(p.total_cost, 1)),
     ]:

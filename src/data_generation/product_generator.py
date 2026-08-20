@@ -36,6 +36,7 @@ def generate_products(config: Config, seed: int | None = None) -> ProductCatalog
     h_min, h_max = config.get("products.handling_cost_range", [1.0, 6.0])
     s_min, s_max = config.get("products.sale_price_range", [50, 800])
     c_min, c_max = config.get("products.unit_cost_range", [20, 500])
+    dim_min, dim_max = config.get("products.dimension_range_cm", [5, 150])
 
     # segment sizes (A first, then B, then C)
     total = float(sum(abc.values()))
@@ -67,6 +68,9 @@ def generate_products(config: Config, seed: int | None = None) -> ProductCatalog
                     handling_cost=round(rng.uniform(h_min, h_max), 2),
                     sale_price=round(rng.uniform(s_min, s_max), 2),
                     unit_cost=round(rng.uniform(c_min, c_max), 2),
+                    unit_length_cm=round(rng.uniform(dim_min, dim_max), 1),
+                    unit_width_cm=round(rng.uniform(dim_min, dim_max), 1),
+                    unit_height_cm=round(rng.uniform(dim_min, dim_max), 1),
                 )
             )
     return ProductCatalogue(products)

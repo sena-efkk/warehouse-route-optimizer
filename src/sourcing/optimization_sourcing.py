@@ -79,6 +79,18 @@ class OptimizationStrategy(SourcingStrategy):
             for w in candidates
             for idx, item in enumerate(lines)
         }
+        # v4: kargo firmasi ucreti urun bazlidir (depodan bagimsiz) -> her gonderiye
+        # sabit eklenir; optimizer ile raporlanan maliyet tutarli kalsin. Toplam
+        # sepet (tum satirlar x adet) uzerinden hesaplanir - tek bir "en agir
+        # urun"un 1 biriminden degil (adet-kor eski davranistan farkli).
+        carrier_fee = 0
+        if ctx.config.get("shipping.enabled", False) and ctx.products:
+            kalemler = [(ctx.products[i.sku], i.quantity) for i in lines if ctx.products.get(i.sku) is not None]
+            if kalemler:
+                from src.shipping.carrier_service import CarrierService
+
+                carrier = CarrierService(ctx.config).assign_for_shipment(kalemler)
+                carrier_fee = int(round(carrier.toplam_maliyet)) if carrier else 0  # CP-SAT tamsayi katsayi ister
 
         model = cp_model.CpModel()
         y = {w.warehouse_id: model.NewBoolVar(f"y_{w.warehouse_id}") for w in candidates}
@@ -131,6 +143,7 @@ class OptimizationStrategy(SourcingStrategy):
             x[(w.warehouse_id, li)] * holding_unit[(w.warehouse_id, li)]
             for li in range(len(lines)) for w in candidates
         )
+        logistics_cost += carrier_fee * sum(y.values())
         split_terms = model.NewIntVar(0, max_warehouses, "split_terms")
         model.Add(split_terms >= sum(y.values()) - 1)
         logistics_cost += cost.split_penalty * split_terms

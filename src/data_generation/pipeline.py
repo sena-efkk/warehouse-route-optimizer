@@ -115,6 +115,9 @@ def write_dataset_to_csv(dataset: Dataset) -> None:
                 "handling_cost": p.handling_cost,
                 "sale_price": p.sale_price,
                 "unit_cost": p.unit_cost,
+                "unit_length_cm": p.unit_length_cm,
+                "unit_width_cm": p.unit_width_cm,
+                "unit_height_cm": p.unit_height_cm,
             }
             for p in dataset.products
         ]

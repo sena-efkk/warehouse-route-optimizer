@@ -52,6 +52,10 @@ class Product:
     handling_cost: float = 0.0
     sale_price: float = 0.0
     unit_cost: float = 0.0
+    # v4: physical dimensions in cm (desi calculation)
+    unit_length_cm: float = 10.0
+    unit_width_cm: float = 10.0
+    unit_height_cm: float = 10.0
 
     def __post_init__(self) -> None:
         if self.popularity_score < 0 or self.popularity_score > 1:
@@ -62,10 +66,19 @@ class Product:
             raise ValueError(f"invalid abc segment: {self.abc_segment}")
         if self.sale_price < 0 or self.unit_cost < 0:
             raise ValueError("prices must be non-negative")
+        if min(self.unit_length_cm, self.unit_width_cm, self.unit_height_cm) <= 0:
+            raise ValueError("product dimensions must be positive")
 
     @property
     def gross_margin_per_unit(self) -> float:
         return self.sale_price - self.unit_cost
+
+    @property
+    def desi(self) -> int:
+        """Cargo standard desi from physical dimensions (no volume assumption)."""
+        from src.shipping.tariffs import hesapla_desi
+
+        return hesapla_desi(self.unit_length_cm, self.unit_width_cm, self.unit_height_cm, self.unit_weight)
 
 
 @dataclass(frozen=True)
@@ -136,6 +149,12 @@ class ShipmentAssignment:
     scarcity_cost: float = 0.0
     sla_cost: float = 0.0
     holding_cost: float = 0.0
+    # v4: kargo firmasi atamasi (desi + kurallar motoru)
+    atana_kargo: str = ""
+    hesaplanan_desi: int = 0
+    kargo_maliyeti: float = 0.0
+    teslimat_taahhudu: str = ""
+    kargo_kaynak: str = ""   # REAL_TARIFF | SIMULATION_TARIFF | ""
 
     @property
     def total_units(self) -> int:
@@ -160,6 +179,24 @@ class SourcingResult:
     @property
     def split(self) -> bool:
         return self.warehouse_count > 1
+
+    # v4: maliyet bilesenlerinin toplu (order bazli) gorunurlugu - export/metrics
+    # katmanlarinin SLA/stok riski/kargo paylarini raporlayabilmesi icin.
+    @property
+    def total_scarcity_cost(self) -> float:
+        return round(sum(a.scarcity_cost for a in self.assignments), 2)
+
+    @property
+    def total_sla_cost(self) -> float:
+        return round(sum(a.sla_cost for a in self.assignments), 2)
+
+    @property
+    def total_holding_cost(self) -> float:
+        return round(sum(a.holding_cost for a in self.assignments), 2)
+
+    @property
+    def total_kargo_cost(self) -> float:
+        return round(sum(a.kargo_maliyeti for a in self.assignments), 2)
 
 
 @dataclass(frozen=True)

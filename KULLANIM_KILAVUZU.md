@@ -1,4 +1,4 @@
-# ÖZDİLEK LOJİSTİK SİMÜLASYONU v3 — KULLANIM KILAVUZU (Türkçe)
+# ÖZDİLEK LOJİSTİK SİMÜLASYONU v4 — KULLANIM KILAVUZU (Türkçe)
 
 Bu doküman, projenin ne yaptığını, ekranlarda gördüğünüz her rakamın ne
 anlama geldiğini ve sonuçların nasıl yorumlanacağını adım adım anlatır.
@@ -6,6 +6,19 @@ anlama geldiğini ve sonuçların nasıl yorumlanacağını adım adım anlatır
 > ÖNEMLİ: Bu proje sentetik (üretilmiş) veriyle çalışır. Sayılardaki hiçbir
 > değer gerçek Özdilek satış/stok/maliyet verisi değildir; "simülasyon
 > varsayımı"dır. Sunumda böyle anlatılmalıdır.
+
+## v4'te ne değişti? (Navlungo tarzı kargo motoru)
+
+| Özellik | Açıklama |
+| --- | --- |
+| Desi hesabı | Ürün boyutlarından anlık hesaplanır: `(en×boy×yükseklik)/3000`, `max(desi, ağırlık)` |
+| **Sepet bazlı desi** | Bir gönderideki **tüm satırların** (birim desi × adet) toplamı alınır — tek bir "en ağır ürün"ün 1 biriminden değil. 10 adetlik bir satır artık tek birim gibi fiyatlanmaz. |
+| Kurallar motoru | Kategoriye **ve boyuta** uygun kargo firmaları arasından en ucuzu seçilir (`kargo_tarifeleri.json`). Firmalar `max_desi` tanımlayabilir: bu sınırı aşan gönderiler o firmadan elenir (büyük ürün standart kargodan düşer). |
+| **Standart fallback ücret** | Kategori/boyut hiçbir firmaya uymazsa gönderi artık **sessizce 0 TL olmaz** — `shipping.fallback_tariff`'teki standart ücret uygulanır ve `kaynak: STANDARD_FALLBACK` olarak açıkça etiketlenir. |
+| Kargo ataması | Her gönderide "MNG Kargo / desi 6 / 87.0 / 3 iş günü" gibi bilgi |
+| Navlungo token | `NAVLUNGO_USERNAME/PASSWORD` env'de ise canlı token; yoksa açıkça `SIMULATION_TOKEN_...` |
+| Tarifler sentetik | Fiyatlar simülasyon birimidir; `kaynak` alanı her zaman `SIMULATION_TARIFF` veya `STANDARD_FALLBACK`'tir — `REAL_TARIFF` şu an hiçbir kod yolunda üretilmez, gerçek Navlungo sözleşme fiyatı bağlandığında kullanılmak üzere ayrılmıştır. `kargo_demo.py` tutarları TL olarak da gösterir (sadece demo). |
+| Maliyet bileşeni görünürlüğü | `order_results.csv` / `strategy_metrics.csv` artık her sipariş/strateji için stok riski, SLA cezası, stok taşıma ve kargo maliyeti toplamlarını ayrı kolonlarda taşır (önceden sadece canlı panoda görünüyordu). |
 
 ## v3'te ne değişti?
 

@@ -1,0 +1,39 @@
+{
+  "kargo_firmalari": [
+    {
+      "id": 1,
+      "ad": "Yurtiçi Kargo",
+      "taban_fiyat_1_desi": 65.00,
+      "ek_desi_ucreti": 6.50,
+      "teslimat_sla_gun": 2,
+      "max_desi": 650,
+      "uygun_kategoriler": ["Tekstil", "Ev_Tekstili", "Gıda", "Oyuncak", "Spor", "Kırtasiye"]
+    },
+    {
+      "id": 2,
+      "ad": "MNG Kargo",
+      "taban_fiyat_1_desi": 58.00,
+      "ek_desi_ucreti": 5.80,
+      "teslimat_sla_gun": 3,
+      "max_desi": 300,
+      "uygun_kategoriler": ["Tekstil", "Ev_Tekstili", "Oyuncak", "Spor"]
+    },
+    {
+      "id": 3,
+      "ad": "Horoz Lojistik",
+      "taban_fiyat_1_desi": 280.00,
+      "ek_desi_ucreti": 12.00,
+      "teslimat_sla_gun": 5,
+      "uygun_kategoriler": ["Buyuk_Ev_Yasam", "Mobilya"]
+    },
+    {
+      "id": 4,
+      "ad": "Sürat Kargo",
+      "taban_fiyat_1_desi": 70.00,
+      "ek_desi_ucreti": 7.00,
+      "teslimat_sla_gun": 1,
+      "max_desi": 500,
+      "uygun_kategoriler": ["Elektronik", "Tekstil", "Ev_Tekstili"]
+    }
+  ]
+}

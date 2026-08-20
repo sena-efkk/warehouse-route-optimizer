@@ -69,6 +69,7 @@ PATH_KEYS = [
     "paths.outputs_dir",
     "paths.warehouses_file",
     "routing.cache_db",
+    "shipping.tariffs_file",
 ]
 
 

@@ -29,6 +29,12 @@ class StrategyMetrics:
     average_split_order_cost: float
     average_nonsplit_order_cost: float
     split_cost_premium_pct: float
+    # v4: SLA/stok riski/kargo paylarinin agregat gorunurlugu (daha once
+    # yalnizca canli dashboard plan kartlarinda goruluyordu, CSV'de yoktu)
+    average_scarcity_cost: float = 0.0
+    average_sla_cost: float = 0.0
+    average_holding_cost: float = 0.0
+    average_kargo_cost: float = 0.0
 
     def as_dict(self) -> dict:
         return {
@@ -50,6 +56,10 @@ class StrategyMetrics:
             "average_split_order_cost": round(self.average_split_order_cost, 2),
             "average_nonsplit_order_cost": round(self.average_nonsplit_order_cost, 2),
             "split_cost_premium_pct": round(self.split_cost_premium_pct, 2),
+            "average_scarcity_cost": round(self.average_scarcity_cost, 2),
+            "average_sla_cost": round(self.average_sla_cost, 2),
+            "average_holding_cost": round(self.average_holding_cost, 2),
+            "average_kargo_cost": round(self.average_kargo_cost, 2),
         }
 
 
@@ -86,6 +96,10 @@ def compute_metrics(strategy: str, results: list[SourcingResult]) -> StrategyMet
         average_split_order_cost=avg_split_cost,
         average_nonsplit_order_cost=avg_nonsplit_cost,
         split_cost_premium_pct=premium,
+        average_scarcity_cost=float(np.mean([r.total_scarcity_cost for r in results])),
+        average_sla_cost=float(np.mean([r.total_sla_cost for r in results])),
+        average_holding_cost=float(np.mean([r.total_holding_cost for r in results])),
+        average_kargo_cost=float(np.mean([r.total_kargo_cost for r in results])),
     )
 
 

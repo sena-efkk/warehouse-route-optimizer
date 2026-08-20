@@ -76,6 +76,7 @@ class SimulationEngine:
                 config=self.config,
                 distance_info=distance_info,
                 products=self.products,
+                customer=customer,
             )
 
             result = strategy.source(order, customer, ctx)

@@ -25,6 +25,9 @@ def load_products(path: str | Path) -> list[Product]:
             handling_cost=float(r.get("handling_cost", 0.0)),
             sale_price=float(r.get("sale_price", 0.0)),
             unit_cost=float(r.get("unit_cost", 0.0)),
+            unit_length_cm=float(r.get("unit_length_cm", 10.0)),
+            unit_width_cm=float(r.get("unit_width_cm", 10.0)),
+            unit_height_cm=float(r.get("unit_height_cm", 10.0)),
         )
         for _, r in df.iterrows()
     ]

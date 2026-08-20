@@ -20,6 +20,10 @@ def write_order_results(results: dict[str, list[SourcingResult]], path: str | Pa
                 "estimated_cost",
                 "fulfilled",
                 "unfulfilled_units",
+                "scarcity_cost",
+                "sla_cost",
+                "holding_cost",
+                "kargo_cost",
             ]
         )
         for strategy, results_list in results.items():
@@ -33,6 +37,10 @@ def write_order_results(results: dict[str, list[SourcingResult]], path: str | Pa
                         r.estimated_cost,
                         int(r.fulfilled),
                         sum(i.quantity for i in r.unfulfilled_items),
+                        r.total_scarcity_cost,
+                        r.total_sla_cost,
+                        r.total_holding_cost,
+                        r.total_kargo_cost,
                     ]
                 )
 
@@ -49,6 +57,11 @@ def write_shipment_assignments(results: dict[str, list[SourcingResult]], path: s
                 "quantity",
                 "distance_km",
                 "estimated_cost",
+                "atana_kargo",
+                "hesaplanan_desi",
+                "kargo_maliyeti",
+                "teslimat_taahhudu",
+                "kargo_kaynak",
             ]
         )
         for strategy, results_list in results.items():
@@ -64,6 +77,11 @@ def write_shipment_assignments(results: dict[str, list[SourcingResult]], path: s
                                 item.quantity,
                                 round(a.distance_km, 3),
                                 round(a.estimated_cost, 2),
+                                a.atana_kargo,
+                                a.hesaplanan_desi,
+                                round(a.kargo_maliyeti, 2),
+                                a.teslimat_taahhudu,
+                                a.kargo_kaynak,
                             ]
                         )
 

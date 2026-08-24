@@ -14,43 +14,65 @@ from src.routing.route_profiles import RouteProfile
 
 
 class RouteCache:
+    SCHEMA_SQL = """
+        CREATE TABLE IF NOT EXISTS routes (
+            origin_lat REAL, origin_lon REAL,
+            dest_lat REAL, dest_lon REAL,
+            travel_mode TEXT,
+            route_profile TEXT,
+            vehicle_type TEXT,
+            distance_meters REAL,
+            duration_seconds REAL,
+            polyline TEXT,
+            provider TEXT,
+            toll_cost REAL,
+            toll_currency TEXT,
+            created_at TEXT,
+            expires_at TEXT,
+            uses_toll INTEGER,
+            uses_highway INTEGER,
+            toll_cost_type TEXT,
+            PRIMARY KEY (origin_lat, origin_lon, dest_lat, dest_lon,
+                         travel_mode, route_profile, vehicle_type)
+        )
+        """
+
+    EXPECTED_COLUMNS = [
+        "origin_lat", "origin_lon", "dest_lat", "dest_lon", "travel_mode",
+        "route_profile", "vehicle_type", "distance_meters", "duration_seconds",
+        "polyline", "provider", "toll_cost", "toll_currency", "created_at",
+        "expires_at", "uses_toll", "uses_highway", "toll_cost_type",
+    ]
+
     def __init__(self, db_path: str | Path, precision: int = 3):
         self.db_path = Path(db_path)
         self.precision = precision
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(str(self.db_path))
-        self._conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS routes (
-                origin_lat REAL, origin_lon REAL,
-                dest_lat REAL, dest_lon REAL,
-                travel_mode TEXT,
-                route_profile TEXT,
-                vehicle_type TEXT,
-                distance_meters REAL,
-                duration_seconds REAL,
-                polyline TEXT,
-                provider TEXT,
-                toll_cost REAL,
-                toll_currency TEXT,
-                created_at TEXT,
-                expires_at TEXT,
-                uses_toll INTEGER,
-                uses_highway INTEGER,
-                toll_cost_type TEXT,
-                PRIMARY KEY (origin_lat, origin_lon, dest_lat, dest_lon,
-                             travel_mode, route_profile, vehicle_type)
-            )
-            """
-        )
+        self._conn.execute(self.SCHEMA_SQL)
         # v3 migration: add columns to pre-existing databases
         existing = {r[1] for r in self._conn.execute("PRAGMA table_info(routes)").fetchall()}
-        for col, decl in [("uses_toll", "INTEGER"), ("uses_highway", "INTEGER"), ("toll_cost_type", "TEXT")]:
+        for col, decl in [
+            ("route_profile", "TEXT"),
+            ("vehicle_type", "TEXT"),
+            ("expires_at", "TEXT"),
+            ("toll_cost", "REAL"),
+            ("toll_currency", "TEXT"),
+            ("uses_toll", "INTEGER"),
+            ("uses_highway", "INTEGER"),
+            ("toll_cost_type", "TEXT"),
+        ]:
             if col not in existing:
                 try:
                     self._conn.execute(f"ALTER TABLE routes ADD COLUMN {col} {decl}")
                 except sqlite3.OperationalError:
                     pass
+        # column ORDER must match the INSERT VALUES layout; old databases may
+        # have a different order (cache is disposable - rebuild on mismatch)
+        cols = [r[1] for r in self._conn.execute("PRAGMA table_info(routes)").fetchall()]
+        if cols != self.EXPECTED_COLUMNS:
+            self._conn.execute("DROP TABLE routes")
+            self._conn.execute(self.SCHEMA_SQL)
         self._conn.commit()
         self._stats: dict[str, int] = {"hits": 0, "misses": 0, "writes": 0}
 

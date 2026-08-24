@@ -2,6 +2,8 @@
 chcp 65001 >nul
 title Ozdilek Dashboard - BU PENCEREYI KAPATMA
 cd /d "%~dp0"
+rem Google Maps key'ini User ortam degiskeninden aktar (gercek yol rotalari)
+for /f "tokens=2,*" %%a in ('reg query "HKCU\Environment" /v GOOGLE_MAPS_API_KEY 2^>nul') do set "GOOGLE_MAPS_API_KEY=%%b"
 echo ============================================================
 echo  OZDILEK LOJISTIK DASHBOARD
 echo  Tarayici 10 saniye sonra otomatik acilacak.

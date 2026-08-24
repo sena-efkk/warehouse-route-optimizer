@@ -25,6 +25,9 @@ class ReasonCode(str, Enum):
     PARTIAL_FULFILLMENT = "PARTIAL_FULFILLMENT"
     TOLL_AVOIDED = "TOLL_AVOIDED"
     HIGHWAY_AVOIDED = "HIGHWAY_AVOIDED"
+    # v5: kritik stok korumasi (mesafe kapisi)
+    CRITICAL_STOCK_GATE = "CRITICAL_STOCK_GATE"
+    CRITICAL_STOCK_FALLBACK = "CRITICAL_STOCK_FALLBACK"
 
     @property
     def explanation_tr(self) -> str:
@@ -47,4 +50,6 @@ class ReasonCode(str, Enum):
             ReasonCode.PARTIAL_FULFILLMENT: "Kısmi karşılama (tek başına yeterli değil)",
             ReasonCode.TOLL_AVOIDED: "Ücretli yoldan kaçınılıyor",
             ReasonCode.HIGHWAY_AVOIDED: "Otoyoldan kaçınılıyor",
+            ReasonCode.CRITICAL_STOCK_GATE: "Kritik stoklu depo (eşik altı) mesafe kapısı dışında olduğu için kullanılmadı",
+            ReasonCode.CRITICAL_STOCK_FALLBACK: "Açık alternatif yok; kritik depodan karşılama zorunlu (fallback)",
         }[self]

@@ -43,6 +43,7 @@ from src.simulation.cost import CostModel
 from src.sourcing.base import SourcingContext
 from src.sourcing.candidate_selector import select_candidates
 from src.sourcing.coverage import least_cost_split
+from src.sourcing.critical_stock import CriticalStockPolicy
 from src.sourcing.greedy_sourcing import GreedyStrategy
 from src.sourcing.nearest_warehouse import NearestAvailableStrategy
 from src.sourcing.optimization_sourcing import OptimizationStrategy
@@ -428,6 +429,36 @@ def main() -> None:
                        f"{cdist['total_cost']:,.0f} simülasyon birimi "
                        "(fiyat matrisi kargo_tarifeleri.json — sentetik varsayımdır)")
 
+        # v5: kritik stok korumasi bilgilendirmesi (agrega)
+        cs_cfg = config.get("critical_stock", {})
+        if cs_cfg.get("enabled", False):
+            st.markdown("### Kritik Stok Koruması (v5 — bilgilendirme)")
+            th = cs_cfg.get("threshold_units", {})
+            rd = cs_cfg.get("radius_km", {})
+            st.markdown(
+                '<div class="card"><p><b>Kural:</b> SKU bazında depo stoğu (ATP) eşiğin altına düşerse '
+                "depo o ürün için <b>kritik</b> sayılır. Kritik depo, yarıçapı dışındaki siparişlere o ürünü "
+                "göndermez (mesafe kapısı) ve aday sıralamasında geriye itilir. Yerel siparişler (yarıçap "
+                "içindeki müşteriler) normal karşılanır; hiç açık alternatif yoksa kapı gevşer ve kritik "
+                "depodan karşılama yapılır (fallback) — fulfillment korunur.</p>"
+                f"<p><b>Eşik (adet):</b> HUB {th.get('HUB', 20)} | SATELLITE {th.get('SATELLITE', 10)} &nbsp;&nbsp;"
+                f"<b>Yarıçap (km):</b> HUB {rd.get('HUB', 120)} | SATELLITE {rd.get('SATELLITE', 50)} &nbsp;&nbsp;"
+                f"<b>Sıralama demotion:</b> {cs_cfg.get('ranking_demotion_km', 100)} km sanal ceza</p></div>",
+                unsafe_allow_html=True,
+            )
+            cs_rows = []
+            for name, metrics in comparison.metrics.items():
+                cs_rows.append({
+                    "Strateji": STRATEGY_TR.get(name, name),
+                    "Kapı uygulanan sipariş": metrics.critical_gate_orders,
+                    "Fallback (zorunlu kritik depo)": metrics.critical_fallback_orders,
+                })
+            cs_df = pd.DataFrame(cs_rows)
+            st.dataframe(cs_df, use_container_width=True, hide_index=True)
+            st.caption("Kapı yalnızca Optimizer stratejisinde uygulanır (matematiksel kaynaklandırma); "
+                       "fallback sayısı yüksekse eşik/yarıçap değerleri config/simulation.yaml "
+                       "→ critical_stock bölümünden kalibre edilmelidir.")
+
     # ===================================================================
     with t2:
         st.subheader("Sipariş Kaynaklandırma — Depo Sıralaması, Rota ve Gerekçe")
@@ -697,6 +728,7 @@ def main() -> None:
                 unsafe_allow_html=True,
             )
         candidates = []
+        policy = CriticalStockPolicy(config)
         for w in dataset.warehouses:
             stock = inv.get(w.warehouse_id, sku)
             if stock < qty:
@@ -704,8 +736,12 @@ def main() -> None:
             km = haversine_km(cust_lat, cust_lon, w.latitude, w.longitude)
             duration = km / 60.0 * 60  # haversine estimate at 60 km/h
             cost = cost_model.shipment_cost(km, 1, duration)
+            critical = policy.is_critical(inv, w.warehouse_id, sku, w.type)
+            gated = policy.gated(inv, w, sku, km)
             candidates.append({"Depo": w.warehouse_id, "Ad": w.name, "Rol": w.type,
-                               "Stok": stock, "Mesafe (km)": round(km, 1), "Tahmini maliyet": round(cost, 1)})
+                               "Stok": stock, "Mesafe (km)": round(km, 1), "Tahmini maliyet": round(cost, 1),
+                               "Kritik Stok": "EVET" if critical else "-",
+                               "Mesafe Kapısı": "KAPALI" if gated else ("-" if not critical else "açık")})
         cand_df = pd.DataFrame(candidates).sort_values("Tahmini maliyet")
         st.markdown(f"### SKU-{sku} için {qty} adet: stok bulunan {len(candidates)} depo")
         if not candidates:
@@ -728,6 +764,15 @@ def main() -> None:
             m = inventory_sku_map(dataset.warehouses, lambda wid, s: inv.get(wid, s), sku)
             add_legend(m, [("Büyük mavi = bol stok", "#1F618D"), ("Küçük mavi = az stok", "#AED6F1"), ("Gri = stok yok", "#95A5A6")])
             st_folium(m, width="100%", height=460)
+            gated_rows = [c for c in candidates if c["Mesafe Kapısı"] == "KAPALI"]
+            if gated_rows:
+                st.markdown(
+                    '<div class="explain"><b>Kritik stok kapısı:</b> '
+                    f"{len(gated_rows)} depo eşik altı stokta ve bu bölgeye yarıçap dışında kaldığı için "
+                    "optimizer bu siparişte o depolardan gönderim yapamaz (açık alternatif varsa). "
+                    "Depolar: " + ", ".join(c["Depo"] for c in gated_rows) + ".</div>",
+                    unsafe_allow_html=True,
+                )
 
     # ===================================================================
     with t4:

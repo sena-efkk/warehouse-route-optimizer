@@ -35,6 +35,9 @@ class StrategyMetrics:
     average_sla_cost: float = 0.0
     average_holding_cost: float = 0.0
     average_kargo_cost: float = 0.0
+    # v5: kritik stok korumasi olay sayilari
+    critical_gate_orders: int = 0
+    critical_fallback_orders: int = 0
 
     def as_dict(self) -> dict:
         return {
@@ -60,6 +63,8 @@ class StrategyMetrics:
             "average_sla_cost": round(self.average_sla_cost, 2),
             "average_holding_cost": round(self.average_holding_cost, 2),
             "average_kargo_cost": round(self.average_kargo_cost, 2),
+            "critical_gate_orders": self.critical_gate_orders,
+            "critical_fallback_orders": self.critical_fallback_orders,
         }
 
 
@@ -100,6 +105,8 @@ def compute_metrics(strategy: str, results: list[SourcingResult]) -> StrategyMet
         average_sla_cost=float(np.mean([r.total_sla_cost for r in results])),
         average_holding_cost=float(np.mean([r.total_holding_cost for r in results])),
         average_kargo_cost=float(np.mean([r.total_kargo_cost for r in results])),
+        critical_gate_orders=sum(1 for r in results if r.critical_gate_applied),
+        critical_fallback_orders=sum(1 for r in results if r.critical_fallback_used),
     )
 
 

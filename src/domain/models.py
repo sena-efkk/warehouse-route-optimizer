@@ -171,6 +171,8 @@ class SourcingResult:
     fulfilled: bool = True
     unfulfilled_items: list[OrderItem] = field(default_factory=list)
     strategy: str = ""
+    # v5: kritik stok korumasi olaylari ("GATE_APPLIED" | "FALLBACK_USED")
+    critical_events: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.warehouse_count = len(self.assignments)
@@ -179,6 +181,14 @@ class SourcingResult:
     @property
     def split(self) -> bool:
         return self.warehouse_count > 1
+
+    @property
+    def critical_gate_applied(self) -> bool:
+        return "GATE_APPLIED" in self.critical_events
+
+    @property
+    def critical_fallback_used(self) -> bool:
+        return "FALLBACK_USED" in self.critical_events
 
     # v4: maliyet bilesenlerinin toplu (order bazli) gorunurlugu - export/metrics
     # katmanlarinin SLA/stok riski/kargo paylarini raporlayabilmesi icin.

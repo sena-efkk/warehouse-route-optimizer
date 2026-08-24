@@ -24,6 +24,8 @@ def write_order_results(results: dict[str, list[SourcingResult]], path: str | Pa
                 "sla_cost",
                 "holding_cost",
                 "kargo_cost",
+                "critical_gate_applied",
+                "critical_fallback_used",
             ]
         )
         for strategy, results_list in results.items():
@@ -41,6 +43,8 @@ def write_order_results(results: dict[str, list[SourcingResult]], path: str | Pa
                         r.total_sla_cost,
                         r.total_holding_cost,
                         r.total_kargo_cost,
+                        int(r.critical_gate_applied),
+                        int(r.critical_fallback_used),
                     ]
                 )
 

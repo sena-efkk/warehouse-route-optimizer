@@ -138,6 +138,20 @@ restocking:
   hub_replenish_percent: 0.15
   satellite_replenish_percent: 0.05
 
+# v5: kritik stok korumasi - SKU bazinda ATP esik altindaki depolara siparis
+# mesafe kapisi (depo tipine gore farkli esik ve yaricap). Mantik:
+#   ATP < esik  -> depo o SKU icin KRITIK sayilir
+#   kritik depo, radius_km disindaki musterilere o SKU'yu gondermez
+#   (siralamada da ranking_demotion_km kadar geri itilir)
+#   yalnizca tum alternatifler kapaliysa fallback devreye girer (soft ceza),
+#   boylece fulfillment hicbir zaman stok korumasina feda edilmez.
+critical_stock:
+  enabled: true
+  threshold_units: { HUB: 20, SATELLITE: 10 }
+  radius_km: { HUB: 120, SATELLITE: 50 }
+  ranking_demotion_km: 100
+  fallback_penalty_weight: 50000
+
 routing:
   enabled: false                   # requires a provider API key in environment
   google_api_key_env: GOOGLE_MAPS_API_KEY

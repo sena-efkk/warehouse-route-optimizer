@@ -30,6 +30,7 @@ from __future__ import annotations
 
 from src.domain.models import Customer, Order, OrderItem, ShipmentAssignment, SourcingResult
 from src.sourcing.base import SourcingContext, SourcingStrategy
+from src.sourcing.critical_stock import CriticalStockPolicy
 
 
 class OptimizationStrategy(SourcingStrategy):
@@ -45,6 +46,7 @@ class OptimizationStrategy(SourcingStrategy):
         require_full_line = bool(ctx.config.get("sourcing.require_full_line", True))
         max_warehouses = int(ctx.config.get("sourcing.max_warehouses_per_order", 5))
         mode = self.mode or ctx.config.get("optimization.mode", "weighted")
+        policy = CriticalStockPolicy(ctx.config)
 
         needed_skus = {i.sku for i in order.items}
         candidates = [
@@ -79,6 +81,26 @@ class OptimizationStrategy(SourcingStrategy):
             for w in candidates
             for idx, item in enumerate(lines)
         }
+        # v5: kritik stok mesafe kapisi - kritik (esik alti) depo, tipine gore
+        # radius_km disindaki musteriler icin o SKU satirinda devre disidir.
+        # Bir satirin hic acik alternatifi yoksa kapı o satır icin gevser
+        # (fallback) ve kritik depo kullanimi yuksek soft ceza oder.
+        gate = {
+            (w.warehouse_id, idx): policy.gated(
+                ctx.inventory, w, item.sku, distance[w.warehouse_id]
+            )
+            for w in candidates
+            for idx, item in enumerate(lines)
+        }
+        open_line = [
+            any(
+                not gate[(w.warehouse_id, idx)]
+                and stock[(w.warehouse_id, idx)] >= item.quantity
+                for w in candidates
+            )
+            for idx, item in enumerate(lines)
+        ]
+        fallback_weight = int(round(policy.fallback_weight))
         # v4: kargo firmasi ucreti urun bazlidir (depodan bagimsiz) -> her gonderiye
         # sabit eklenir; optimizer ile raporlanan maliyet tutarli kalsin. Toplam
         # sepet (tum satirlar x adet) uzerinden hesaplanir - tek bir "en agir
@@ -115,6 +137,13 @@ class OptimizationStrategy(SourcingStrategy):
 
         model.Add(sum(y.values()) <= max_warehouses)
 
+        # v5: hard mesafe kapisi (yalnizca acik alternatifi olan satirlarda)
+        for li, item in enumerate(lines):
+            if open_line[li]:
+                for w in candidates:
+                    if gate[(w.warehouse_id, li)]:
+                        model.Add(x[(w.warehouse_id, li)] == 0)
+
         # Fulfilment is a hard priority for sourcing: the penalty weight is a
         # solver priority (config optimization.unfulfilled_penalty_weight), not
         # the economic unfulfilled cost used in the reported estimates.
@@ -142,6 +171,15 @@ class OptimizationStrategy(SourcingStrategy):
         logistics_cost += sum(
             x[(w.warehouse_id, li)] * holding_unit[(w.warehouse_id, li)]
             for li in range(len(lines)) for w in candidates
+        )
+        # v5: fallback cezasi - acik alternatifi olmayan satirlarda kritik
+        # depodan karsilama birim basina ceza oder (fulfillment yine korunur)
+        logistics_cost += sum(
+            x[(w.warehouse_id, li)] * fallback_weight
+            for li in range(len(lines))
+            if not open_line[li]
+            for w in candidates
+            if gate[(w.warehouse_id, li)]
         )
         logistics_cost += carrier_fee * sum(y.values())
         split_terms = model.NewIntVar(0, max_warehouses, "split_terms")
@@ -172,9 +210,9 @@ class OptimizationStrategy(SourcingStrategy):
             if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
                 raise RuntimeError(f"CP-SAT failed with status {status}")
 
-        return self._build_result(order, lines, candidates, x, s, solver, ctx, customer)
+        return self._build_result(order, lines, candidates, x, s, solver, ctx, customer, gate, open_line)
 
-    def _build_result(self, order, lines, candidates, x, s, solver, ctx, customer):
+    def _build_result(self, order, lines, candidates, x, s, solver, ctx, customer, gate=None, open_line=None):
         from src.sourcing.base import build_assignment
 
         assignments: dict[str, list[OrderItem]] = {}
@@ -198,6 +236,23 @@ class OptimizationStrategy(SourcingStrategy):
         total_cost = ctx.cost_model.order_logistics_cost(result_assignments)
         if unfulfilled:
             total_cost += ctx.cost_model.unfulfilled_penalty(unfulfilled)
+
+        # v5: kritik stok olaylari (dashboard/metrics bilgilendirmesi icin)
+        events: list[str] = []
+        if gate and open_line is not None:
+            gate_applied = any(
+                gate[(w.warehouse_id, li)] and open_line[li]
+                for w in candidates for li in range(len(lines))
+            )
+            fallback_used = any(
+                not open_line[li] and solver.Value(s[li]) == 0
+                for li in range(len(lines))
+            )
+            if gate_applied:
+                events.append("GATE_APPLIED")
+            if fallback_used:
+                events.append("FALLBACK_USED")
+
         return SourcingResult(
             order_id=order.order_id,
             assignments=result_assignments,
@@ -205,4 +260,5 @@ class OptimizationStrategy(SourcingStrategy):
             fulfilled=not unfulfilled,
             unfulfilled_items=unfulfilled,
             strategy=self.name,
+            critical_events=events,
         )

@@ -75,10 +75,18 @@ class CostModel:
             getattr(assignment, "toll_cost", None),
         )
 
+    def split_cost(self, shipment_count: int) -> float:
+        """Parcalama cezasi: her EK sevkiyat icin bir kez.
+
+        Tek kaynak: optimizer amac fonksiyonu, plan siralamasi ve raporlanan
+        maliyet ayni formulu kullanmak ZORUNDA - aksi halde optimize edilen ile
+        raporlanan maliyet birbirini tutmaz (3 sevkiyatta 15 vs 30 birim fark).
+        """
+        return self.split_penalty * max(0, shipment_count - 1)
+
     def order_logistics_cost(self, assignments: list[ShipmentAssignment]) -> float:
         total = sum(a.estimated_cost for a in assignments)
-        if len(assignments) > 1:
-            total += self.split_penalty
+        total += self.split_cost(len(assignments))
         return round(total, 2)
 
     # ---- penalties -------------------------------------------------------

@@ -79,8 +79,7 @@ def _breakdown(ctx: SourcingContext, result: SourcingResult) -> CostBreakdown:
         b.scarcity += a.scarcity_cost
         b.sla += a.sla_cost
         b.holding += a.holding_cost
-    if result.warehouse_count > 1:
-        b.split = cost.split_penalty * (result.warehouse_count - 1)
+    b.split = cost.split_cost(result.warehouse_count)
     b.unfulfilled = cost.unfulfilled_penalty(result.unfulfilled_items)
     return b
 

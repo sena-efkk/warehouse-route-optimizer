@@ -81,7 +81,7 @@ def _plan_from_assignments(
         risk += a.scarcity_cost
         sla += a.sla_cost
         holding += a.holding_cost
-    split = cost.split_penalty * (len(used) - 1) if len(used) > 1 else 0.0
+    split = cost.split_cost(len(used))
     return FulfillmentPlan(
         warehouses_used=sorted(used.keys()),
         shipments=len(used),

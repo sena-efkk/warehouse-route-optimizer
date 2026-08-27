@@ -24,6 +24,15 @@ from src.domain.models import (
 from src.simulation.inventory import InventoryState
 
 
+def pytest_addoption(parser):
+    parser.addoption(
+        "--snapshot-update",
+        action="store_true",
+        default=False,
+        help="karakterizasyon snapshot'ini yeniden yaz (tests/snapshots/)",
+    )
+
+
 @pytest.fixture(scope="session")
 def config() -> Config:
     return load_config()

@@ -36,7 +36,32 @@ def generate_products(config: Config, seed: int | None = None) -> ProductCatalog
     h_min, h_max = config.get("products.handling_cost_range", [1.0, 6.0])
     s_min, s_max = config.get("products.sale_price_range", [50, 800])
     c_min, c_max = config.get("products.unit_cost_range", [20, 500])
-    dim_min, dim_max = config.get("products.dimension_range_cm", [5, 150])
+    # v6: boyutlar unit_volume'DAN turetilir (bagimsiz uretilmez).
+    #
+    # Onceki davranis: uc kenar da uniform(dimension_range_cm) ile BAGIMSIZ
+    # cekiliyordu. 'dimension_range_cm' config'te hic tanimli olmadigi icin kod
+    # varsayilani [5, 150] devredeydi -> ortalama urun 78 cm'lik bir kup, yani
+    # ~398 litre. Ayni urunun unit_volume alani ise 0.05-40 L araligindaydi:
+    # tek urunun iki celiskili hacmi vardi ve desi hesabi BOYUTLARI kullaniyordu.
+    #
+    # Sonuc: birim desi ortalama 133 (medyan 80, max 616) -> kargo ucreti toplam
+    # maliyetin %91.6'sina cikiyor ve depo secimiyle DEGISMEDIGI icin (ayni sepet
+    # nereden cikarsa ayni desi) tum kaynaklandirma sinyalini bastiriyordu.
+    #
+    # Yeni davranis: hacim korunur (L x W x H = unit_volume), sekil rastgele
+    # en-boy oranlariyla cesitlenir. Boylece desi fiziksel olarak tutarlidir.
+    aspect_lo, aspect_hi = config.get("products.aspect_ratio_range", [0.6, 1.6])
+
+    def _boyutlar(hacim_litre: float) -> tuple[float, float, float]:
+        kenar = (hacim_litre * 1000.0) ** (1.0 / 3.0)   # cm, esit kenarli kup
+        r1 = rng.uniform(aspect_lo, aspect_hi)
+        r2 = rng.uniform(aspect_lo, aspect_hi)
+        r3 = 1.0 / (r1 * r2)                            # carpim 1 -> hacim korunur
+        return (
+            round(max(kenar * r1, 0.5), 1),
+            round(max(kenar * r2, 0.5), 1),
+            round(max(kenar * r3, 0.5), 1),
+        )
 
     # segment sizes (A first, then B, then C)
     total = float(sum(abc.values()))
@@ -57,6 +82,8 @@ def generate_products(config: Config, seed: int | None = None) -> ProductCatalog
             popularity = probs[rank]
             # scale popularity to [0.15, 1.0] so no product is truly dead
             scaled = 0.15 + 0.85 * (popularity / max(probs))
+            hacim = round(rng.uniform(v_min, v_max), 3)
+            en_cm, boy_cm, yuk_cm = _boyutlar(hacim)
             products.append(
                 Product(
                     sku=sku,
@@ -64,13 +91,13 @@ def generate_products(config: Config, seed: int | None = None) -> ProductCatalog
                     abc_segment=segment,
                     popularity_score=round(scaled, 4),
                     unit_weight=round(rng.uniform(w_min, w_max), 3),
-                    unit_volume=round(rng.uniform(v_min, v_max), 3),
+                    unit_volume=hacim,
                     handling_cost=round(rng.uniform(h_min, h_max), 2),
                     sale_price=round(rng.uniform(s_min, s_max), 2),
                     unit_cost=round(rng.uniform(c_min, c_max), 2),
-                    unit_length_cm=round(rng.uniform(dim_min, dim_max), 1),
-                    unit_width_cm=round(rng.uniform(dim_min, dim_max), 1),
-                    unit_height_cm=round(rng.uniform(dim_min, dim_max), 1),
+                    unit_length_cm=en_cm,
+                    unit_width_cm=boy_cm,
+                    unit_height_cm=yuk_cm,
                 )
             )
     return ProductCatalogue(products)

@@ -33,13 +33,17 @@ SCENARIO_OVERRIDES: dict[str, dict] = {
         "copurchase.rule_count": 80,
         "copurchase.probability_range": [0.65, 0.95],
     },
+    # NOT: 'cost.shipment_fixed_cost' YALNIZCA dispatch_cost tanimli degilse
+    # okunur (bkz. CostModel.__init__ geri uyumluluk fallback'i). simulation.yaml
+    # dispatch_cost tanimladigi icin o anahtari override etmek ETKISIZDI - bu iki
+    # senaryo sessizce yarim calisiyordu. Canli anahtar: cost.dispatch_cost
     "E_split_is_expensive": {
         "cost.split_penalty": 60.0,
-        "cost.shipment_fixed_cost": 45.0,
+        "cost.dispatch_cost": 45.0,
     },
     "F_distance_is_expensive": {
         "cost.cost_per_km": 4.0,
-        "cost.shipment_fixed_cost": 20.0,
+        "cost.dispatch_cost": 20.0,
     },
 }
 

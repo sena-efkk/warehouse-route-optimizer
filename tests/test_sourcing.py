@@ -152,7 +152,10 @@ class TestOptimizerValidation:
         config = load_config().with_overrides(
             {
                 "cost": {
-                    "shipment_fixed_cost": 15.0,
+                    "dispatch_cost": 15.0,
+                    "packaging_cost_per_shipment": 0.0,
+                    "picking_cost_per_line": 0.0,
+                    "driver_cost_per_hour": 0.0,
                     "cost_per_km": 1.2,
                     "handling_cost_per_line": 2.0,
                     "split_penalty": split_penalty,

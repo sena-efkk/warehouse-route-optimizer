@@ -14,10 +14,15 @@ Constraints:
     sum_w y[w] <= max_warehouses_per_order
 
 Objective (weighted mode):
-    min  sum_w y[w]*(fixed_cost + km*w_km + minutes*w_min)
+    min  sum_w y[w]*(fixed_cost + km*w_km + minutes*w_min + carrier_ship_fee)
        + sum_{w,l} z[w,l]*handling_cost
+       + sum_{w,l} x[w,l]*(holding_cost + carrier_desi_rate*unit_desi[l])
        + split_penalty * max(0, sum_w y[w] - 1)
        + sum_l s[l] * unfulfilled_penalty_per_unit
+
+The carrier term is LINEARIZED: tariff(desi) = (base - per_desi) + per_desi*desi,
+so a shipment pays the fixed part and every unit pays the marginal desi rate.
+See the inline note at carrier_ship_fee for the approximation's limit.
 
 Mode "warehouse_count_first" is a true two-phase lexicographic solve:
     1) minimize unfulfilled then warehouse count
@@ -101,18 +106,48 @@ class OptimizationStrategy(SourcingStrategy):
             for idx, item in enumerate(lines)
         ]
         fallback_weight = int(round(policy.fallback_weight))
-        # v4: kargo firmasi ucreti urun bazlidir (depodan bagimsiz) -> her gonderiye
-        # sabit eklenir; optimizer ile raporlanan maliyet tutarli kalsin. Toplam
-        # sepet (tum satirlar x adet) uzerinden hesaplanir - tek bir "en agir
-        # urun"un 1 biriminden degil (adet-kor eski davranistan farkli).
-        carrier_fee = 0
+        # v6: kargo ucretinin DOGRUSALLASTIRILMASI.
+        #
+        # Tarife yapisi:  maliyet(desi) = taban + ek*(desi-1) = (taban-ek) + ek*desi
+        # Bir siparisin toplam desisi, sevkiyatlara nasil bolunurse bolunsun sabittir
+        # (tum sepet yine gonderilir). Dolayisiyla ek*toplam_desi terimi optimizasyon
+        # acisindan SABITTIR ve karari etkilemez; split kararini etkileyen tek bilesen
+        # sevkiyat basina odenen (taban-ek) sabit payidir.
+        #
+        # Eski davranis `tum_sepet_ucreti * sevkiyat_sayisi` idi: 2 sevkiyatli cozumu
+        # "2 x tum sepetin kargosu" olarak fiyatlandiriyordu. Gercek maliyet iki
+        # parcanin kargosunun toplamidir ve cok daha azdir -> optimizer split'e karsi
+        # sistematik onyargiliydi ve amac fonksiyonu build_assignment'in raporladigi
+        # maliyetle tutmuyordu.
+        #
+        # YAKLASIM SINIRI: firmanin max_desi kapasitesi asildiginda bolmenin daha
+        # ucuz/uygun firmalara erisim saglamasi bu dogrusal modelde gorunmez.
+        carrier_ship_fee = 0.0   # sevkiyat basina sabit pay  (taban - ek)
+        carrier_desi_rate = 0.0  # desi basina marjinal ucret (ek)
         if ctx.config.get("shipping.enabled", False) and ctx.products:
             kalemler = [(ctx.products[i.sku], i.quantity) for i in lines if ctx.products.get(i.sku) is not None]
             if kalemler:
                 from src.shipping.carrier_service import CarrierService
 
-                carrier = CarrierService(ctx.config).assign_for_shipment(kalemler)
-                carrier_fee = int(round(carrier.toplam_maliyet)) if carrier else 0  # CP-SAT tamsayi katsayi ister
+                svc = CarrierService(ctx.config)
+                secim = svc.assign_for_shipment(kalemler)
+                if secim is not None:
+                    kategori = svc.map_category(
+                        max(kalemler, key=lambda pair: pair[0].unit_weight * pair[1])[0].category
+                    )
+                    # secilen firmanin tarife katsayilarini iki noktadan geri cikar
+                    c1 = svc.assign_by_desi(kategori, 1) if kategori else None
+                    c2 = svc.assign_by_desi(kategori, 2) if kategori else None
+                    if c1 is not None and c2 is not None:
+                        carrier_desi_rate = max(0.0, c2.toplam_maliyet - c1.toplam_maliyet)
+                        carrier_ship_fee = max(0.0, c1.toplam_maliyet - carrier_desi_rate)
+                    else:
+                        carrier_ship_fee = float(secim.toplam_maliyet)
+        # satir basina birim desi (dogrusal kargo terimi icin)
+        unit_desi = {
+            li: (ctx.products[item.sku].desi if ctx.products.get(item.sku) is not None else 0)
+            for li, item in enumerate(lines)
+        }
 
         model = cp_model.CpModel()
         y = {w.warehouse_id: model.NewBoolVar(f"y_{w.warehouse_id}") for w in candidates}
@@ -181,7 +216,16 @@ class OptimizationStrategy(SourcingStrategy):
             for w in candidates
             if gate[(w.warehouse_id, li)]
         )
-        logistics_cost += carrier_fee * sum(y.values())
+        # v6: kargo = sevkiyat basina sabit pay + desi basina marjinal ucret
+        # (ikinci terim toplam desi sabit oldugu icin karari etkilemez, ama amac
+        #  fonksiyonunu raporlanan maliyetle ayni olcege getirir)
+        logistics_cost += carrier_ship_fee * sum(y.values())
+        if carrier_desi_rate:
+            logistics_cost += carrier_desi_rate * sum(
+                unit_desi[li] * x[(w.warehouse_id, li)]
+                for li in range(len(lines))
+                for w in candidates
+            )
         split_terms = model.NewIntVar(0, max_warehouses, "split_terms")
         model.Add(split_terms >= sum(y.values()) - 1)
         logistics_cost += cost.split_penalty * split_terms

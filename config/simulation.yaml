@@ -24,6 +24,10 @@ products:
   categories: [EV, GIYIM, KOZMETIK, MUTF_UK, TEKSTIL, ELEKTRONIK, OYUNCAK, SPOR, KIRTASIYE]
   unit_weight_range_kg: [0.05, 15.0]
   unit_volume_range_l: [0.05, 40.0]
+  # v6: fiziksel boyutlar unit_volume'DAN turetilir (L x W x H = unit_volume),
+  # sekil bu oran araligiyla cesitlenir. Boyutlari bagimsiz uretmek urune iki
+  # celiskili hacim veriyordu ve desi/kargo hesabini bozuyordu.
+  aspect_ratio_range: [0.6, 1.6]
   handling_cost_range: [1.0, 6.0]
   sale_price_range: [50, 800]
   unit_cost_range: [20, 500]
@@ -107,11 +111,16 @@ sourcing:
   require_full_line: true
   max_warehouses_per_order: 5
   mode: SIMULATION_FAST            # SIMULATION_FAST | REAL_ROUTE
-  candidate_warehouse_count: 5     # used by REAL_ROUTE candidate filtering
+  # NOT: REAL_ROUTE aday filtresi 'routing.candidate_warehouse_count' anahtarini
+  # okur (bkz. HybridDistanceAdapter). Buradaki ayni isimli anahtar olu koddu,
+  # kaldirildi - yalnizca asagidaki candidate_count canli.
   candidate_count: 6               # v3: inventory-aware candidate selector limit
 
 cost:
-  shipment_fixed_cost: 30.0
+  # Sabit sevkiyat bedeli icin CANLI anahtar: dispatch_cost (asagida).
+  # 'shipment_fixed_cost' yalnizca dispatch_cost hic tanimli DEGILSE devreye
+  # giren geri uyumluluk fallback'idir (CostModel.__init__); burada tanimlanmasi
+  # etkisizdi ve iki duyarlilik senaryosunu sessizce yarim biraktiriyordu.
   cost_per_km: 1.2
   cost_per_minute: 0.0
   handling_cost_per_line: 2.0

@@ -26,11 +26,17 @@ class CostBreakdown:
     sla: float = 0.0
     holding: float = 0.0
     unfulfilled: float = 0.0
+    # v4 duzeltmesi: kargo (desi tarifesi) kalemi ShipmentAssignment.estimated_cost
+    # icinde yer aliyordu ama bu dokumde YOKTU - dolayisiyla total() siparisin
+    # gercek maliyetinden dusuk cikiyordu. Dokum ekranda "TOPLAM" olarak
+    # gosterildigi icin bu sessiz bir tutarsizlikti.
+    kargo: float = 0.0
 
     def total(self) -> float:
         return round(
             self.dispatch + self.packaging + self.distance + self.time + self.picking
-            + self.toll + self.split + self.scarcity + self.sla + self.holding + self.unfulfilled,
+            + self.toll + self.split + self.scarcity + self.sla + self.holding
+            + self.kargo + self.unfulfilled,
             2,
         )
 
@@ -46,6 +52,7 @@ class CostBreakdown:
             "Stok kıtlığı riski": round(self.scarcity, 2),
             "SLA": round(self.sla, 2),
             "Stok taşıma": round(self.holding, 2),
+            "Kargo (desi tarifesi)": round(self.kargo, 2),
             "Karşılanamayan": round(self.unfulfilled, 2),
         }
 
@@ -79,6 +86,7 @@ def _breakdown(ctx: SourcingContext, result: SourcingResult) -> CostBreakdown:
         b.scarcity += a.scarcity_cost
         b.sla += a.sla_cost
         b.holding += a.holding_cost
+        b.kargo += a.kargo_maliyeti
     b.split = cost.split_cost(result.warehouse_count)
     b.unfulfilled = cost.unfulfilled_penalty(result.unfulfilled_items)
     return b

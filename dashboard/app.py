@@ -1,7 +1,7 @@
 """Özdilek Lojistik Simülasyonu v2 - Karar Destek Arayüzü.
 
-8 sekme: Yönetici Özeti / Sipariş Kaynaklandırma / Stok Haritası / Analizler /
-Split Analizi / Rota Ekonomisi / Ne Olurdu Testi / SSS-Metodoloji.
+6 sekme: Yönetici Özeti / Sipariş Kaynaklandırma / Stok Haritası / Analizler /
+Ne Olurdu Testi / SSS-Metodoloji.
 
 Tüm veriler SENTETİK varsayımlardır; gerçek Özdilek verisi değildir.
 """
@@ -11,13 +11,12 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import folium
-import matplotlib
 import pandas as pd
 import streamlit as st
 
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
+# NOT: matplotlib bagimliligi kaldirildi - tek kullanicisi olan "Karar Su
+# Selalesi (waterfall)" grafigi, okunmadigi icin kalem bazinda fark tablosuna
+# donusturuldu (4. Analizler sekmesi).
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
@@ -31,9 +30,7 @@ from src.data_generation.pipeline import generate_dataset
 from src.distance.haversine import HaversineDistanceProvider, haversine_km
 from src.explainability.decision_explainer import explain
 from src.explainability.plan_explainer import compare_plans, explain_plan
-from src.inventory.availability import FulfillmentClass, classify_warehouse
 from src.routing.google_routes import GoogleRoutesProvider
-from src.routing.haversine_route import HaversineRouteProvider
 from src.routing.openrouteservice_route import OpenRouteServiceRouteProvider
 from src.routing.polyline_utils import decode_polyline
 from src.routing.route_profiles import RouteProfile
@@ -42,13 +39,12 @@ from src.simulation.comparison import run_comparison
 from src.simulation.cost import CostModel
 from src.sourcing.base import SourcingContext
 from src.sourcing.candidate_selector import select_candidates
-from src.sourcing.coverage import least_cost_split
 from src.sourcing.critical_stock import CriticalStockPolicy
 from src.sourcing.greedy_sourcing import GreedyStrategy
 from src.sourcing.nearest_warehouse import NearestAvailableStrategy
 from src.sourcing.optimization_sourcing import OptimizationStrategy
 from src.sourcing.plan_generator import generate_partial_report, generate_plans
-from src.visualization.maps import add_legend, inventory_sku_map, order_shipment_map, warehouse_network_map
+from src.visualization.maps import add_legend, inventory_sku_map, order_shipment_map
 
 OZDILEK_RED = "#C8102E"
 NAVY = "#1B2A41"
@@ -94,7 +90,7 @@ st.markdown(
 st.markdown(
     f"""<div class="app-header">
     <h1>Özdilek Lojistik Simülasyonu v2</h1>
-    <p>Depo seçimi + stok zekâsı + rota ekonomisi + karar açıklanabilirliği</p>
+    <p>Depo seçimi + stok zekâsı + maliyet analizi + karar açıklanabilirliği</p>
     <span class="chip">SENTETİK VERİ</span><span class="chip">GERÇEK VERİ DEĞİLDİR</span>
     </div>""",
     unsafe_allow_html=True,
@@ -209,18 +205,135 @@ def plan_carriers(plan, ctx) -> list[dict]:
 
 
 def carrier_distribution(results) -> dict:
-    from collections import Counter
+    """Kargo firmasi dagilimi - firma basina gonderi adedi, maliyet ve desi.
 
-    counter: Counter = Counter()
-    total_cost = 0.0
+    Sayim birimi GONDERI (kutu), siparis degildir: bolunmus bir siparis birden
+    fazla gonderi urettigi icin farkli firmalara dagilabilir. Paylarin paydasi
+    bu yuzden "kargo atanmis toplam gonderi sayisi"dir.
+    """
+    from collections import defaultdict
+
+    per: dict[str, dict] = defaultdict(lambda: {"gonderi": 0, "maliyet": 0.0, "desi": 0})
     assigned = 0
+    total_cost = 0.0
+    unassigned = 0
     for r in results:
         for a in r.assignments:
             if a.atana_kargo:
-                counter[a.atana_kargo] += 1
+                per[a.atana_kargo]["gonderi"] += 1
+                per[a.atana_kargo]["maliyet"] += a.kargo_maliyeti
+                per[a.atana_kargo]["desi"] += a.hesaplanan_desi
                 assigned += 1
                 total_cost += a.kargo_maliyeti
-    return {"counts": dict(counter), "assigned": assigned, "total_cost": total_cost}
+            else:
+                unassigned += 1
+    return {
+        "counts": {k: v["gonderi"] for k, v in per.items()},
+        "per_carrier": dict(per),
+        "assigned": assigned,
+        "unassigned": unassigned,
+        "total_cost": total_cost,
+    }
+
+
+def tr(value: float, decimals: int = 1) -> str:
+    """Turkce sayi bicimi: binlik '.', ondalik ','.
+
+    Ayni kart icinde bir yerde '570.7' bir yerde '570,7' gorunmesi
+    (aciklama katmani Turkce, kart basligi ingilizce bicimdeydi)
+    yoneticide 'hangisi dogru' sorusu yaratiyordu - tek kaynak burasi.
+    """
+    return f"{value:,.{decimals}f}".replace(",", "\x00").replace(".", ",").replace("\x00", ".")
+
+
+def cost_decomposition(results, cost_model: CostModel) -> dict[str, float]:
+    """Bir stratejinin TOPLAM maliyetini kalem kalem ayristirir.
+
+    Bilesenler CostModel formullerinin AYNISI ile yeniden hesaplanir
+    (src/simulation/cost.py). Boylece "Neden tasarruf edildi?" metni
+    dogrulanabilir olur: kalemlerin toplami stratejinin toplam maliyetine
+    esittir - sunumda "bu rakam nereden geliyor" sorusu cevapsiz kalmaz.
+    """
+    out = {
+        "Gönderi çıkış (dispatch)": 0.0,
+        "Paketleme": 0.0,
+        "Mesafe": 0.0,
+        "Sürücü / süre": 0.0,
+        "Toplama (picking)": 0.0,
+        "Yol geçiş (toll)": 0.0,
+        "Bölme yükü (parçalama cezası)": 0.0,
+        "Stok kıtlığı riski": 0.0,
+        "SLA cezası": 0.0,
+        "Stok taşıma": 0.0,
+        "Kargo (desi tarifesi)": 0.0,
+        "Karşılanamayan ceza": 0.0,
+    }
+    for r in results:
+        for a in r.assignments:
+            out["Gönderi çıkış (dispatch)"] += cost_model.dispatch_cost
+            out["Paketleme"] += cost_model.packaging_cost
+            out["Mesafe"] += a.distance_km * cost_model.cost_per_km
+            out["Sürücü / süre"] += (a.duration_minutes or 0.0) * (
+                cost_model.cost_per_minute + cost_model.driver_cost_per_minute
+            )
+            out["Toplama (picking)"] += len(a.items) * (
+                cost_model.handling_cost_per_line + cost_model.picking_cost_per_line
+            )
+            out["Yol geçiş (toll)"] += (
+                a.toll_cost if a.toll_cost is not None else cost_model.toll_default
+            )
+            out["Stok kıtlığı riski"] += a.scarcity_cost
+            out["SLA cezası"] += a.sla_cost
+            out["Stok taşıma"] += a.holding_cost
+            out["Kargo (desi tarifesi)"] += a.kargo_maliyeti
+        out["Bölme yükü (parçalama cezası)"] += cost_model.split_cost(r.warehouse_count)
+        out["Karşılanamayan ceza"] += cost_model.unfulfilled_penalty(r.unfulfilled_items)
+    return out
+
+
+def savings_decomposition(comparison, cost_model: CostModel) -> pd.DataFrame:
+    """En Yakin Depo -> Optimizasyon tasarrufunun kalem bazinda kaynagi.
+
+    TUM degerler SIMULASYON BIRIMI cinsindendir (adet/siparis sayisi DEGIL) ve
+    tum siparislerin TOPLAMIDIR. Sutun basliklarinda birim acikca yazilir -
+    aksi halde tablodaki 109.724 gibi bir sayi "siparis sayisi mi, para mi?"
+    diye okunamaz kaliyordu.
+    """
+    near = cost_decomposition(comparison.order_results["NearestAvailable"], cost_model)
+    opt = cost_decomposition(comparison.order_results["Optimizer"], cost_model)
+    n_orders = max(1, len(comparison.order_results["Optimizer"]))
+    toplam_fark = sum(near.values()) - sum(opt.values())
+
+    col_near = "En Yakın Depo — toplam (simülasyon birimi)"
+    col_opt = "Optimizasyon — toplam (simülasyon birimi)"
+    col_diff = "Fark = tasarruf (simülasyon birimi)"
+    col_per = "Sipariş başına fark (simülasyon birimi)"
+    col_share = "Toplam tasarrufun yüzde kaçı"
+
+    rows = []
+    for key in near:
+        n, o = near[key], opt[key]
+        d = n - o
+        rows.append({
+            "Maliyet kalemi": key,
+            col_near: round(n, 0),
+            col_opt: round(o, 0),
+            col_diff: round(d, 0),
+            col_per: round(d / n_orders, 2),
+            col_share: round(d / toplam_fark * 100, 1) if toplam_fark else 0.0,
+            "Yön": "tasarruf" if d > 0.5 else ("ek maliyet" if d < -0.5 else "değişmedi"),
+        })
+    rows.sort(key=lambda r: -r[col_diff])
+    rows.append({
+        "Maliyet kalemi": "TOPLAM",
+        col_near: round(sum(near.values()), 0),
+        col_opt: round(sum(opt.values()), 0),
+        col_diff: round(toplam_fark, 0),
+        col_per: round(toplam_fark / n_orders, 2),
+        col_share: 100.0,
+        "Yön": "net tasarruf",
+    })
+    return pd.DataFrame(rows)
 
 
 @st.cache_data(show_spinner=False)
@@ -236,10 +349,17 @@ def order_plan_analysis(order_id: str) -> dict:
     partial = generate_partial_report(order, customer, ctx, candidates=candidates)
     top_explanations = []
     for idx, plan in enumerate(plans[:3]):
+        # Karsilastirma referansi: #1 icin #2, digerleri icin #1. Bu etiket
+        # aciklama maddelerinde ACIKCA yazilir - onceki surumde "1 -> 2 gonderi"
+        # gibi maddeler neye gore soylendigi anlasilmiyordu.
+        others = plans[:idx] + plans[idx + 1 :]
+        ref_label = "#2" if idx == 0 else "#1"
         top_explanations.append(
             {
                 "plan": plan,
-                "explanation": explain_plan(plan, order, customer, ctx, alternatives=plans[:idx] + plans[idx + 1 :]),
+                "explanation": explain_plan(
+                    plan, order, customer, ctx, alternatives=others, reference_label=ref_label
+                ),
                 "comparison": (
                     compare_plans(plan, plans[1], order, customer, ctx)
                     if idx == 0 and len(plans) > 1
@@ -247,6 +367,17 @@ def order_plan_analysis(order_id: str) -> dict:
                 ),
                 "distance_km": sum(ctx.distance_km(w, customer) for w in plan.warehouses_used),
                 "duration_max": max([ctx.duration_minutes(w) or 0 for w in plan.warehouses_used] or [0]),
+                # #1'e gore fark: kart uzerinde "neden bu sirada" acikca yazilsin
+                "gap_to_first": round(plan.total_cost - plans[0].total_cost, 1),
+                "gap_components": [
+                    (label, round(getattr(plan, attr) - getattr(plans[0], attr), 1))
+                    for label, attr in [
+                        ("Rota", "route_cost"), ("Kargo", "kargo_cost"),
+                        ("Bölme yükü", "split_cost"), ("Stok riski", "inventory_risk"),
+                        ("SLA", "sla_cost"), ("Stok taşıma", "holding_cost"),
+                    ]
+                    if abs(getattr(plan, attr) - getattr(plans[0], attr)) >= 0.05
+                ],
             }
         )
     return {
@@ -344,9 +475,9 @@ def main() -> None:
     warehouse_by_id = {w.warehouse_id: w for w in dataset.warehouses}
     comparison = baseline_results()
 
-    t1, t2, t3, t4, t5, t6, t7, t8 = st.tabs(
-        ["1. Yönetici Özeti", "2. Sipariş Kaynaklandırma", "3. Stok Haritası", "4. Analizler",
-         "5. Split Analizi", "6. Rota Ekonomisi", "7. Ne Olurdu Testi", "8. SSS / Metodoloji"]
+    t1, t2, t3, t4, t5, t6 = st.tabs(
+        ["1. Yönetici Özeti", "2. Sipariş Kaynaklandırma", "3. Stok Haritası",
+         "4. Analizler", "5. Ne Olurdu Testi", "6. SSS / Metodoloji"]
     )
 
     # ===================================================================
@@ -358,10 +489,10 @@ def main() -> None:
         )
         c1, c2, c3, c4 = st.columns(4)
         cards = [
-            (f"{exec_summary.total_orders:,}", "Analiz edilen sipariş"),
-            (f"{exec_summary.savings_total:,.0f}", "Toplam lojistik tasarruf (sim. birimi)"),
-            (f"{exec_summary.savings_per_order:.2f}", "Sipariş başına tasarruf"),
-            (f"%{exec_summary.split_reduction_pct:.0f}", "Split (parçalama) azalması"),
+            (tr(exec_summary.total_orders, 0), "Analiz edilen sipariş"),
+            (tr(exec_summary.savings_total, 0), "Toplam lojistik tasarruf (simülasyon birimi)"),
+            (tr(exec_summary.savings_per_order, 2), "Sipariş başına tasarruf"),
+            (f"%{tr(exec_summary.split_reduction_pct, 0)}", "Parçalanma azalması"),
         ]
         for col, (num, label) in zip([c1, c2, c3, c4], cards):
             col.markdown(
@@ -373,10 +504,10 @@ def main() -> None:
         for col, (num, label) in zip(
             [c5, c6, c7, c8],
             [
-                (f"%{exec_summary.distance_reduction_pct:.0f}", "Toplam mesafe azalması"),
-                (f"{exec_summary.avoided_splits:,}", "Önlenen split sipariş"),
-                (f"{exec_summary.extra_packages_avoided:,}", "Önlenen ek paket/gönderi"),
-                (f"{exec_summary.orders_changed:,}", "Optimizer'ın karar değiştirdiği sipariş"),
+                (f"%{tr(exec_summary.distance_reduction_pct, 0)}", "Toplam mesafe azalması"),
+                (tr(exec_summary.avoided_splits, 0), "Parçalanması önlenen sipariş"),
+                (tr(exec_summary.extra_packages_avoided, 0), "Açılması önlenen ek paket"),
+                (tr(exec_summary.orders_changed, 0), "Optimizasyonun kararını değiştirdiği sipariş"),
             ],
         ):
             col.markdown(
@@ -385,79 +516,158 @@ def main() -> None:
                 unsafe_allow_html=True,
             )
 
+        # ---- "Neden tasarruf edildi?" : yontem + mekanizma + kalem bazinda kanit ----
+        st.markdown("### Neden tasarruf edildi?")
+        exec_near_m = comparison.metrics["NearestAvailable"]
+        exec_opt_m = comparison.metrics["Optimizer"]
+        exec_cost_model = CostModel(config)
+
         st.markdown(
-            f'<div class="explain"><b>Neden tasarruf edildi?</b><br>'
-            f"Optimizer, en yakın depo yaklaşımına kıyasla parçalanmayı %{exec_summary.split_reduction_pct:.0f} "
-            f"azalttı ({exec_summary.avoided_splits} sipariş tek depodan karşılandı), gönderim mesafesini "
-            f"%{exec_summary.distance_reduction_pct:.0f} kısalttı ve toplam lojistik maliyetini "
-            f"%{exec_summary.savings_pct:.1f} düşürdü. "
-            f"Toplam {exec_summary.extra_packages_avoided} paket/gönderi gereksiz açılmadı.</div>",
+            '<div class="card"><h4>1) Bu rakamlar neyle neyin karşılaştırmasından çıkıyor?</h4>'
+            f"<p>Aynı <b>{tr(exec_summary.total_orders, 0)} sipariş</b>, aynı sepetler, aynı başlangıç stoğu ve "
+            f"aynı {len(dataset.warehouses)} depo üzerinde <b>iki farklı karar kuralı</b> çalıştırıldı. "
+            "Değişen tek şey siparişin hangi depo(lar)dan karşılanacağına <u>nasıl</u> karar verildiği:</p>"
+            '<p>• <b>Taban (En Yakın Depo):</b> Her ürün için, o ürünü stokta bulunduran depolardan '
+            "müşteriye <b>en yakın</b> olanı seçilir. Ürünler farklı depolarda ise sipariş kendiliğinden "
+            "birden çok gönderiye bölünür. Bu, sahada yaygın olan sezgisel kuraldır.</p>"
+            '<p>• <b>Optimizasyon:</b> Sipariş bir bütün olarak ele alınır. Depo kombinasyonları için '
+            "toplam maliyet (rota + kargo + bölme yükü + stok riski + teslim süresi + stok taşıma) "
+            "hesaplanır ve <b>en düşük toplam maliyetli kombinasyon</b> seçilir. Bu yüzden optimizasyon "
+            "bazen daha uzaktaki bir depoyu seçer — çünkü o depo sepetin tamamını tek gönderide "
+            "kapatabiliyordur.</p>"
+            "<p><b>Formüldeki kalemler ne demek:</b><br>"
+            "• <b>Rota</b> — deponun kendi masrafı: gönderi çıkış (irsaliye/elleçleme), paketleme, "
+            "raftan toplama, araç kilometresi, sürücü süresi, yol geçiş.<br>"
+            "• <b>Kargo</b> — <u>kargo firmasına ödenen taşıma ücreti</u>. Ürünün en/boy/yükseklik "
+            "ve ağırlığından <b>desi</b> hesaplanır; kategoriye uygun firmalar (Yurtiçi, MNG, "
+            "Horoz vb.) arasından en ucuzu seçilir ve o firmanın desi tarifesi uygulanır. "
+            "Tarife tablosu <code>kargo_tarifeleri.json</code> dosyasındadır ve <b>sentetik bir "
+            "varsayımdır</b> — gerçek firma fiyatı değildir. Bu kalem toplam maliyetin en büyük "
+            "parçasıdır; firma dağılımı bu sayfanın altında ayrıca verilmiştir.<br>"
+            "• <b>Bölme yükü</b> — siparişin birden fazla kutuya bölünmesinin, faturada "
+            "görünmeyen yükü.<br>"
+            "• <b>Stok riski</b> — emniyet stoğunun altına düşmenin cezası. "
+            "• <b>Teslim süresi</b> — söz verilen sürenin aşılmasının cezası. "
+            "• <b>Stok taşıma</b> — çekilen stoğun bağladığı sermaye.</p>"
+            "<p><b>Tasarruf = Taban toplam maliyeti − Optimizasyon toplam maliyeti.</b> "
+            f"({tr(exec_near_m.total_estimated_cost, 0)} − {tr(exec_opt_m.total_estimated_cost, 0)} = "
+            f"<b>{tr(exec_summary.savings_total, 0)} simülasyon birimi</b>)</p></div>",
             unsafe_allow_html=True,
         )
-        if exec_summary.biggest_opportunity:
-            opp = exec_summary.biggest_opportunity
-            st.markdown(
-                f'<div class="card"><h4>En büyük fırsat — stok konumlandırma</h4>'
-                f"<p><b>{opp['sku']}</b>: {opp['far_fulfillment_count']} siparişte ürün 80 km'den uzak "
-                f"depolardan karşılanmak zorunda kaldı.</p>"
-                f"<p>{opp['suggestion']}</p></div>",
-                unsafe_allow_html=True,
-            )
-        st.markdown("### Tasarruf dağılımı (sipariş başına, sim. birimi)")
-        bucket_df = pd.DataFrame(
-            [{"Tasarruf aralığı": k, "Sipariş sayısı": v} for k, v in exec_summary.savings_buckets.items()]
-        )
-        st.dataframe(bucket_df, use_container_width=True, hide_index=True)
+
         st.markdown(
-            '<div class="card"><p><b>Okuma:</b> Bu dağılım yöneticiye "optimizasyonun gerçek ticari '
-            "değeri hangi siparişlerde ortaya çıkıyor\" sorusunu cevaplar. Büyük çoğunluk 0-25 birim "
-            "aralığındaysa, kaynaklar yalnızca yüksek tasarruflu siparişlere odaklanabilir.</p></div>",
+            '<div class="card"><h4>2) Tasarruf hangi davranış değişikliğinden doğuyor?</h4>'
+            f"<p><b>a) Gönderi birleştirme.</b> Taban kuralında {tr(exec_near_m.split_orders, 0)} sipariş "
+            f"(%{tr(exec_near_m.split_rate * 100)}) birden çok depoya bölünüyordu; optimizasyonda bu sayı "
+            f"{tr(exec_opt_m.split_orders, 0)} (%{tr(exec_opt_m.split_rate * 100)}). Yani "
+            f"<b>{tr(exec_summary.avoided_splits, 0)} sipariş</b> artık daha az parçaya bölünüyor ve "
+            f"toplamda <b>{tr(exec_summary.extra_packages_avoided, 0)} ek paket/gönderi</b> hiç açılmıyor. "
+            "Açılmayan her kutu şu masraflardan kurtulmak demektir: o kutunun çıkış ve paketleme "
+            "masrafı, depoda ayrıca toplanması, ayrı kargoya verilmesi ve müşterinin ikinci bir "
+            "paketi ayrıca beklemesi.</p>"
+            f"<p><b>b) Daha kısa toplam yol.</b> Sipariş başına ortalama mesafe "
+            f"{tr(exec_near_m.average_distance_km)} km → {tr(exec_opt_m.average_distance_km)} km "
+            f"(%{tr(exec_summary.distance_reduction_pct)} azalma). Dikkat: bu, her siparişte daha yakın "
+            "depo seçildiği anlamına gelmez — birleştirilen siparişte <b>ikinci deponun yolu tamamen "
+            "ortadan kalktığı</b> için toplam yol kısalır.</p>"
+            f"<p><b>c) Karar değişen sipariş sayısı.</b> Optimizasyon "
+            f"{tr(exec_summary.orders_changed, 0)} siparişte tabandan farklı bir depo/kombinasyon seçti. "
+            f"Geri kalan siparişlerde iki kural aynı sonucu verdi — tasarrufun tamamı bu "
+            f"{tr(exec_summary.orders_changed, 0)} siparişten geliyor.</p></div>",
             unsafe_allow_html=True,
         )
+
+        st.markdown("**3) Tasarruf hangi maliyet kaleminden geldi? (denetlenebilir döküm)**")
+        st.markdown(
+            '<div class="card"><p><b>Önce birim: Bu tablodaki sayılar NEDİR?</b></p>'
+            "<p>Tablodaki hiçbir sayı <u>sipariş adedi değildir</u>. Hepsi <b>paraya karşılık "
+            "gelen değerlerdir</b> ve <b>simülasyon birimi</b> cinsindendir — projede gerçek "
+            "Özdilek tarifesi kullanılmadığı için TL yerine, kendi içinde tutarlı yapay bir "
+            "para birimi kullanılır. Ölçek referansı: bu koşuda ortalama bir sipariş "
+            f"<b>{tr(exec_opt_m.average_cost_per_order, 0)} birime</b> mal oluyor.</p>"
+            f"<p>Sayılar <b>{tr(exec_summary.total_orders, 0)} siparişin tamamının toplamıdır</b>, "
+            "sipariş başına değildir. Örneğin Mesafe satırındaki değer, tüm siparişlerin tüm "
+            "gönderilerinin kat ettiği kilometrelerin parasal karşılığının toplamıdır. Sipariş "
+            "başına karşılığını görmek için <b>Sipariş başına fark</b> sütununa bakın.</p>"
+            "<p><b>Sütunlar:</b><br>"
+            f"• <b>En Yakın Depo — toplam</b>: taban kural uygulandığında o kalem "
+            f"{tr(exec_summary.total_orders, 0)} sipariş boyunca toplam kaç birim tuttu.<br>"
+            "• <b>Optimizasyon — toplam</b>: aynı kalem, optimizasyon uygulandığında.<br>"
+            "• <b>Fark = tasarruf</b>: ilk sütun eksi ikinci sütun. <b>Artı</b> = o kalemde para "
+            "kazanıldı; <b>eksi</b> = o kalemde bilerek daha fazla harcandı.<br>"
+            "• <b>Sipariş başına fark</b>: aynı farkın tek bir siparişe düşen payı "
+            f"(fark ÷ {tr(exec_summary.total_orders, 0)}).<br>"
+            "• <b>Toplam tasarrufun yüzde kaçı</b>: o kalemin net tasarruf içindeki ağırlığı — "
+            "hangi kalemin işi yaptığını gösterir.</p></div>",
+            unsafe_allow_html=True,
+        )
+        dec_df = savings_decomposition(comparison, exec_cost_model)
+        st.dataframe(dec_df, use_container_width=True, hide_index=True)
 
         # Kargo firmasi dagilimi (Optimizer kararlari uzerinden)
         opt_results = comparison.order_results.get("Optimizer", [])
         cdist = carrier_distribution(opt_results)
         if cdist["assigned"] > 0:
-            st.markdown("### Kargo firması dağılımı (Optimizer kararları — sentetik tarife)")
-            rows_c = []
-            for firma, adet in sorted(cdist["counts"].items(), key=lambda kv: -kv[1]):
-                rows_c.append({"Kargo firması": firma, "Sipariş/gönderi sayısı": adet,
-                               "Pay (%)": round(adet / cdist["assigned"] * 100, 1)})
-            st.dataframe(pd.DataFrame(rows_c), use_container_width=True, hide_index=True)
-            st.caption(f"Kargo atanan gönderi: {cdist['assigned']} | Tahmini toplam kargo maliyeti: "
-                       f"{cdist['total_cost']:,.0f} simülasyon birimi "
-                       "(fiyat matrisi kargo_tarifeleri.json — sentetik varsayımdır)")
-
-        # v5: kritik stok korumasi bilgilendirmesi (agrega)
-        cs_cfg = config.get("critical_stock", {})
-        if cs_cfg.get("enabled", False):
-            st.markdown("### Kritik Stok Koruması (v5 — bilgilendirme)")
-            th = cs_cfg.get("threshold_units", {})
-            rd = cs_cfg.get("radius_km", {})
+            st.markdown("### Kargo firması dağılımı")
+            n_ship = cdist["assigned"]
+            n_cost = cdist["total_cost"]
             st.markdown(
-                '<div class="card"><p><b>Kural:</b> SKU bazında depo stoğu (ATP) eşiğin altına düşerse '
-                "depo o ürün için <b>kritik</b> sayılır. Kritik depo, yarıçapı dışındaki siparişlere o ürünü "
-                "göndermez (mesafe kapısı) ve aday sıralamasında geriye itilir. Yerel siparişler (yarıçap "
-                "içindeki müşteriler) normal karşılanır; hiç açık alternatif yoksa kapı gevşer ve kritik "
-                "depodan karşılama yapılır (fallback) — fulfillment korunur.</p>"
-                f"<p><b>Eşik (adet):</b> HUB {th.get('HUB', 20)} | SATELLITE {th.get('SATELLITE', 10)} &nbsp;&nbsp;"
-                f"<b>Yarıçap (km):</b> HUB {rd.get('HUB', 120)} | SATELLITE {rd.get('SATELLITE', 50)} &nbsp;&nbsp;"
-                f"<b>Sıralama demotion:</b> {cs_cfg.get('ranking_demotion_km', 100)} km sanal ceza</p></div>",
+                '<div class="card"><p><b>Bu tablo neyi gösteriyor?</b></p>'
+                "<p>Sistem her gönderi için kargo firmasını <u>kendisi seçer</u>: ürünlerin "
+                "ölçü ve ağırlığından <b>desi</b> hesaplanır, ürün kategorisine uygun firmalar "
+                "arasından <b>en ucuz olanı</b> atanır. Bu tablo, optimizasyonun "
+                f"{tr(exec_summary.total_orders, 0)} siparişi karşılarken bu seçimi hangi "
+                "firmalara nasıl dağıttığını gösterir.</p>"
+                "<p><b>Sayım birimi gönderi (kutu), sipariş değildir.</b> Bölünmüş bir sipariş "
+                "birden fazla kutu ürettiği ve her kutunun desisi farklı olduğu için, tek bir "
+                "sipariş iki ayrı firmaya dağılabilir. Bu koşuda "
+                f"{tr(exec_summary.total_orders, 0)} siparişten toplam "
+                f"<b>{tr(n_ship, 0)} gönderi</b> çıktı.</p>"
+                "<p><b>Yüzdelerin paydası:</b><br>"
+                f"• <b>Gönderi payı (%)</b> = firmanın taşıdığı kutu ÷ <b>{tr(n_ship, 0)}</b> "
+                "(kargo atanmış tüm kutular). Sütun toplamı %100'dür.<br>"
+                f"• <b>Maliyet payı (%)</b> = firmaya ödenen tutar ÷ <b>{tr(n_cost, 0)} birim</b> "
+                "(toplam kargo gideri). Sütun toplamı %100'dür.</p>"
+                "<p><b>Neden ikisi birden var?</b> Bir firma çok sayıda <u>küçük</u> kutu "
+                "taşıyorsa gönderi payı yüksek, maliyet payı düşük olur; az sayıda <u>büyük "
+                "desili</u> kutu taşıyan firmada tam tersi olur. İki payın birbirinden çok "
+                "ayrıştığı satır, o firmanın hangi tip yükte kullanıldığını söyler.</p></div>",
                 unsafe_allow_html=True,
             )
-            cs_rows = []
-            for name, metrics in comparison.metrics.items():
-                cs_rows.append({
-                    "Strateji": STRATEGY_TR.get(name, name),
-                    "Kapı uygulanan sipariş": metrics.critical_gate_orders,
-                    "Fallback (zorunlu kritik depo)": metrics.critical_fallback_orders,
+            rows_c = []
+            for firma, d in sorted(cdist["per_carrier"].items(), key=lambda kv: -kv[1]["gonderi"]):
+                rows_c.append({
+                    "Kargo firması": firma,
+                    "Taşıdığı gönderi (kutu)": d["gonderi"],
+                    "Gönderi payı (%)": round(d["gonderi"] / n_ship * 100, 1),
+                    "Toplam kargo bedeli (simülasyon birimi)": round(d["maliyet"], 0),
+                    "Maliyet payı (%)": round(d["maliyet"] / n_cost * 100, 1) if n_cost else 0.0,
+                    "Kutu başına ort. bedel": round(d["maliyet"] / d["gonderi"], 1),
+                    "Kutu başına ort. desi": round(d["desi"] / d["gonderi"], 1),
                 })
-            cs_df = pd.DataFrame(cs_rows)
-            st.dataframe(cs_df, use_container_width=True, hide_index=True)
-            st.caption("Kapı yalnızca Optimizer stratejisinde uygulanır (matematiksel kaynaklandırma); "
-                       "fallback sayısı yüksekse eşik/yarıçap değerleri config/simulation.yaml "
-                       "→ critical_stock bölümünden kalibre edilmelidir.")
+            rows_c.append({
+                "Kargo firması": "TOPLAM",
+                "Taşıdığı gönderi (kutu)": n_ship,
+                "Gönderi payı (%)": 100.0,
+                "Toplam kargo bedeli (simülasyon birimi)": round(n_cost, 0),
+                "Maliyet payı (%)": 100.0,
+                "Kutu başına ort. bedel": round(n_cost / n_ship, 1),
+                "Kutu başına ort. desi": round(
+                    sum(d["desi"] for d in cdist["per_carrier"].values()) / n_ship, 1),
+            })
+            st.dataframe(pd.DataFrame(rows_c), use_container_width=True, hide_index=True)
+            caption = (
+                f"Desi = (en × boy × yükseklik) ÷ 3000, ağırlıkla karşılaştırılıp büyüğü alınır — "
+                f"kargo sektörünün standart hacim ölçüsü. Fiyat matrisi kargo_tarifeleri.json "
+                f"dosyasından gelir ve SENTETİK bir varsayımdır; gerçek firma tarifesi değildir."
+            )
+            if cdist["unassigned"] > 0:
+                caption += (
+                    f" Ayrıca {tr(cdist['unassigned'], 0)} gönderiye kargo firması atanamadı "
+                    "(ürün kategorisi hiçbir firmanın kuralına uymadı); bunlar standart bir "
+                    "yedek tarifeyle ücretlendirildi ve yukarıdaki paylara dahil değildir."
+                )
+            st.caption(caption)
 
     # ===================================================================
     with t2:
@@ -512,8 +722,55 @@ def main() -> None:
 
         # ---- Fulfillment planları sıralaması --------------------------------
         st.markdown("### Fulfillment Planları — Toplam Maliyete Göre Sıralama")
+        _c = config.section("cost")
+        st.markdown(
+            '<div class="card"><h4>Sıralama tam olarak neye göre yapılıyor?</h4>'
+            "<p>Sistem önce bu sepet için <b>geçerli tüm çözümleri</b> üretir (tek depodan karşılayabilen "
+            "her depo + sınırlı sayıda 2'li/3'lü depo kombinasyonu), sonra hepsini <b>tek bir sayıya</b> "
+            "indirger ve <b>küçükten büyüğe</b> sıralar. O sayı şudur:</p>"
+            '<p style="background:#f4f6f8;padding:8px 10px;border-radius:6px;font-family:Consolas,monospace;">'
+            "TOPLAM MALİYET = Rota + Kargo + Bölme yükü + Stok riski + Teslim süresi + Stok taşıma</p>"
+            "<p><b>Sıra numarası (#1, #2, #3) başka hiçbir şeye bakmaz.</b> Depo büyüklüğü, HUB/SATELLITE "
+            "rolü, mesafe veya sabit bir öncelik listesi sıralamaya girmez — bunlar yalnızca yukarıdaki "
+            "kalemleri etkiledikleri ölçüde sonuca yansır. En düşük toplam maliyetli plan #1 olur.</p>"
+            "<p><b>Kalemler ne demek:</b><br>"
+            f"• <b>Rota</b> = gönderi çıkış ({tr(float(_c.get('dispatch_cost', 0)))}) + paketleme "
+            f"({tr(float(_c.get('packaging_cost_per_shipment', 0)))}) + mesafe × "
+            f"{tr(float(_c.get('cost_per_km', 0)), 2)} + "
+            f"sürücü/süre + satır başına toplama + yol geçiş &nbsp;<i>(her gönderi için ayrı ayrı)</i><br>"
+            "• <b>Kargo</b> = ürün ölçülerinden hesaplanan desi üzerinden kargo tarifesi<br>"
+            f"• <b>Bölme yükü</b> = siparişin ikiye/üçe bölünmesinin bedeli: her <u>fazladan</u> "
+            f"kutu için {tr(float(_c.get('split_penalty', 0)))} birim &nbsp;<i>(tek kutu: 0 · "
+            f"iki kutu: {tr(float(_c.get('split_penalty', 0)))} · üç kutu: "
+            f"{tr(2 * float(_c.get('split_penalty', 0)))})</i> — aşağıda ayrıca açıklandı<br>"
+            "• <b>Stok riski</b> = sipariş sonrası emniyet stoğunun altına düşülüyorsa, düşülen adet × "
+            "ceza katsayısı × ürünün ABC ağırlığı<br>"
+            "• <b>Teslim süresi (SLA)</b> = söz verilen teslim süresinin aşıldığı her dakika için ceza<br>"
+            "• <b>Stok taşıma</b> = çekilen stoğun bağladığı sermaye maliyeti</p>"
+            "<p style=\"color:#7B241C\"><b>Kritik nokta:</b> Bu yüzden <u>en yakın depo çoğu zaman #1 "
+            "değildir</u>. Yakın bir depo sepetin sadece bir kısmını karşılıyorsa sipariş 2 gönderiye "
+            "bölünür; ikinci kutunun çıkış + paketleme + bölme yükü toplamı, daha uzaktaki bir "
+            "deponun fazladan kilometresinden pahalıya gelebilir.</p>"
+            '<div class="explain"><b>Bölme yükü tam olarak nedir?</b><br>'
+            "Bu, kargo firmasına ödenen bir fatura <u>değildir</u>; sipariş bölündüğünde "
+            "ortaya çıkan ama hiçbir faturada görünmeyen yükün paraya çevrilmiş halidir: "
+            "müşteri iki paketi iki ayrı gün bekler, iki ayrı takip numarası izlenir, "
+            "&quot;diğer ürünüm nerede?&quot; çağrıları gelir, paketlerden birinin iade "
+            "edilme ihtimali artar.<br>"
+            "Bu yük modele konmazsa sistem siparişi bölmeyi <b>bedava</b> sanır ve gereksiz "
+            f"yere böler. Bu yüzden fazladan her kutu için sabit "
+            f"<b>{tr(float(_c.get('split_penalty', 0)))} birim</b> eklenir. Bu bir "
+            "varsayımdır; Ne Olurdu Testi sekmesinden değiştirip sonuca etkisini "
+            "ölçebilirsiniz.</div></div>",
+            unsafe_allow_html=True,
+        )
         if not plans:
             st.warning("Geçerli fulfillment planı üretilemedi (stok yetersiz).")
+        else:
+            st.caption(
+                f"Bu sepet için {len(plans)} geçerli plan üretildi ve toplam maliyete göre sıralandı. "
+                f"Aşağıda en iyi {min(3, len(plans))} tanesi gösteriliyor."
+            )
         medals = ["🥇", "🥈", "🥉"]
         for idx, item in enumerate(top[:3]):
             plan, expl = item["plan"], item["explanation"]
@@ -524,22 +781,61 @@ def main() -> None:
             carriers = plan_carriers(plan, analysis["ctx"])
             carrier_html = "<br>".join(
                 f"{c['warehouse_id']}: <b>{c['atana_kargo']}</b> — desi {c['desi']} — "
-                f"kargo {c['kargo_maliyeti']:.1f} birim ({c['teslimat']})"
+                f"kargo {tr(c['kargo_maliyeti'])} birim ({c['teslimat']})"
                 + (f" [{c['kaynak']}]" if c["kaynak"] else "")
                 for c in carriers
             )
+            # Sira gerekcesi: bu plan NEDEN bu sirada - #1'e olan fark ve
+            # farkin hangi kalemden geldigi acikca yazilir.
+            if idx == 0:
+                if len(top) > 1:
+                    runner = top[1]["plan"]
+                    gap = runner.total_cost - plan.total_cost
+                    pct = gap / runner.total_cost * 100 if runner.total_cost else 0.0
+                    rank_reason = (
+                        f"Bu plan <b>#1</b>, çünkü üretilen {len(plans)} planın <b>en düşük toplam "
+                        f"maliyetlisi</b>: {tr(plan.total_cost)} birim. Sıradaki en iyi alternatif "
+                        f"(#2 — {'+'.join(runner.warehouses_used)}) {tr(runner.total_cost)} birim, "
+                        f"yani <b>{tr(gap)} birim (%{tr(pct)}) daha pahalı</b>."
+                    )
+                else:
+                    rank_reason = (
+                        f"Bu sepet için tek geçerli plan üretilebildi ({tr(plan.total_cost)} birim); "
+                        "karşılaştırılacak alternatif yok."
+                    )
+            else:
+                gap = item["gap_to_first"]
+                first_cost = top[0]["plan"].total_cost
+                pct = gap / first_cost * 100 if first_cost else 0.0
+                if item["gap_components"]:
+                    detail = ", ".join(
+                        f"{lbl} {'+' if d > 0 else '−'}{tr(abs(d))}" for lbl, d in item["gap_components"]
+                    )
+                    detail_txt = (
+                        f" Bu fark şu kalemlerden geliyor (#1'e göre): <b>{detail}</b> "
+                        "(artı = bu planın fazladan harcaması)."
+                    )
+                else:
+                    detail_txt = ""
+                rank_reason = (
+                    f"Bu plan <b>#{idx + 1}</b>, çünkü toplam maliyeti {tr(plan.total_cost)} birim — "
+                    f"#1'den <b>{tr(gap)} birim (%{tr(pct)}) daha pahalı</b>.{detail_txt}"
+                )
+
             st.markdown(
                 f'<div class="card strategy-card" style="border-left-color:{COLORS["Optimizer"] if idx == 0 else "#7F8C8D"};">'
                 f"<h4>{medal} #{idx + 1} — {plan.warehouses_used[0] if len(plan.warehouses_used) == 1 else '+'.join(plan.warehouses_used)} "
                 f"({source_label})</h4>"
-                f"<p>Gönderi: {plan.shipments} | Mesafe: {item['distance_km']:.1f} km | Süre: {item['duration_max']:.0f} dk | "
-                f"Karşılama: %{plan.coverage * 100:.0f}</p>"
-                f"<p>Rota (kargo hariç): <b>{plan.route_cost:.1f}</b> | Kargo: <b>{plan.kargo_cost:.1f}</b> | "
-                f"Split: {plan.split_cost:.1f} | Stok riski: {plan.inventory_risk:.1f} | SLA: {plan.sla_cost:.1f} | "
-                f"Stok taşıma: {plan.holding_cost:.1f} → <b>Toplam: {plan.total_cost:.1f}</b></p>"
-                f"<p>Kargo (dahil): {carrier_html}</p>"
-                f'<div class="explain"><b>NEDEN #{idx + 1}?</b><br>{bullets}'
-                + (f"<br>{warnings}" if warnings else "")
+                f"<p>Gönderi: {plan.shipments} | Mesafe: {tr(item['distance_km'])} km | "
+                f"Süre: {item['duration_max']:.0f} dk | Karşılama: %{plan.coverage * 100:.0f}</p>"
+                f"<p><b>Toplam maliyet hesabı:</b> Rota {tr(plan.route_cost)} + Kargo {tr(plan.kargo_cost)} "
+                f"+ Bölme yükü {tr(plan.split_cost)} + Stok riski {tr(plan.inventory_risk)} "
+                f"+ Teslim süresi {tr(plan.sla_cost)} + Stok taşıma {tr(plan.holding_cost)} "
+                f"= <b>{tr(plan.total_cost)} birim</b></p>"
+                f"<p>Kargo ataması: {carrier_html}</p>"
+                f'<div class="explain"><b>NEDEN #{idx + 1}?</b><br>{rank_reason}'
+                + (f"<br><br><b>Gerekçe maddeleri:</b><br>{bullets}" if bullets else "")
+                + (f"<br><br><b>Uyarılar:</b><br>{warnings}" if warnings else "")
                 + "</div></div>",
                 unsafe_allow_html=True,
             )
@@ -548,10 +844,60 @@ def main() -> None:
         if len(plans) > 1:
             bc_compare = top[0]["comparison"]
             if bc_compare:
-                st.markdown("### Neden #1 de #2 değil? (karşılaştırma)")
+                st.markdown("### Neden #1 seçildi de #2 seçilmedi?")
+                st.markdown(
+                    '<div class="card"><p>Bu bölüm tek bir soruyu cevaplar: '
+                    f"<b>#1 ({bc_compare['chosen_label']})</b> ile "
+                    f"<b>#2 ({bc_compare['alt_label']})</b> arasındaki fark nereden geliyor? "
+                    "Önce farkı yaratan kalemler, sonra tüm metriklerin satır satır kıyası, "
+                    "en sonda da düz Türkçe sonuç cümlesi geliyor.</p></div>",
+                    unsafe_allow_html=True,
+                )
+
+                # 1) Once SADECE farki yaratan kalemler - yonetici bu tabloya bakar
+                drivers = bc_compare.get("drivers", [])
+                if drivers:
+                    st.markdown("**Adım 1 — Farkı yaratan maliyet kalemleri (büyükten küçüğe)**")
+                    drv_rows = [
+                        {
+                            "Maliyet kalemi": d["kalem"],
+                            "Bu kalem ne demek": d["aciklama"],
+                            "#1 (seçilen)": d["secilen"],
+                            "#2 (alternatif)": d["alternatif"],
+                            "Fark": f"{abs(d['fark']):.1f} birim "
+                                    + ("#1 lehine ✓" if d["lehine"] else "#1 aleyhine ✗"),
+                        }
+                        for d in drivers
+                    ]
+                    st.dataframe(pd.DataFrame(drv_rows), use_container_width=True, hide_index=True)
+                    st.caption(
+                        "Bu tabloda görünmeyen kalemler iki planda da aynıdır, dolayısıyla kararı "
+                        "etkilememiştir. '#1 aleyhine' satırlar, optimizasyonun bilinçli olarak "
+                        "kabul ettiği dezavantajlardır — toplamda kazandırdığı için kabul edilir."
+                    )
+                else:
+                    st.info(
+                        "İki plan tüm maliyet kalemlerinde eşit; sıralama farkı yalnızca "
+                        "eşitlik bozma kuralından (daha az gönderi / daha düşük stok riski) geliyor."
+                    )
+
+                # 2) Tam metrik tablosu
+                st.markdown("**Adım 2 — Tüm metriklerin satır satır kıyası**")
                 comp_df = pd.DataFrame(bc_compare["rows"])
                 st.dataframe(comp_df, use_container_width=True, hide_index=True)
-                st.markdown(f'<div class="explain"><b>Sonuç:</b> {bc_compare["narrative"]}</div>', unsafe_allow_html=True)
+                st.caption(
+                    "Fark sütunu = #1 değeri − #2 değeri. Bu modelde her kalemde DÜŞÜK olan iyidir, "
+                    "bu yüzden negatif fark '#1 lehine', pozitif fark '#1 aleyhine' olarak "
+                    "işaretlenir. Sıralamayı belirleyen tek satır en alttaki TOPLAM MALİYET'tir; "
+                    "üstündeki satırlar o toplamın nereden geldiğini gösterir."
+                )
+
+                # 3) Duz Turkce sonuc
+                st.markdown("**Adım 3 — Düz Türkçe sonuç**")
+                st.markdown(
+                    f'<div class="explain">{bc_compare["narrative"]}</div>',
+                    unsafe_allow_html=True,
+                )
 
         # ---- Harita: numaralı top-3 marker + GERÇEK polyline ----------------
         st.markdown("### Harita (gerçek karayolu rotası)")
@@ -622,74 +968,6 @@ def main() -> None:
             unsafe_allow_html=True,
         )
 
-        # ---- Custom Order (Önizleme) ----------------------------------------
-        with st.expander("Özel Sipariş (Custom Order) — önizleme, stok tüketmez"):
-            st.markdown(
-                "Teslimat bölgesi + ürün/miktar girip aynı pipeline'ı çalıştırın. "
-                "Bu bir <b>önizlemedir</b>: simülasyon stoğu tüketilmez (Preview). "
-                "'Execute' yalnızca stok kopyası üzerinde hesap yapar, ana veri değişmez.",
-            )
-            c1, c2 = st.columns(2)
-            cust_regions = sorted({c.region for c in dataset.customers})
-            c_region = c1.selectbox("Teslimat bölgesi", cust_regions, key="custom_region")
-            c_reg_cfg = next(r for r in config.get("customers.regions", []) if r["name"] == c_region)
-            cust_lat, cust_lon = float(c_reg_cfg["center_lat"]), float(c_reg_cfg["center_lon"])
-            custom_items = []
-            for row_i in range(3):
-                with st.columns([2, 1, 1])[0]:
-                    pass
-            skus = [p.sku for p in dataset.products]
-            c_sku1 = c1.selectbox("Ürün 1", skus, key="custom_sku1")
-            c_q1 = c2.number_input("Miktar 1", 1, 20, 1, key="custom_q1")
-            cc1, cc2 = st.columns(2)
-            c_sku2 = cc1.selectbox("Ürün 2 (opsiyonel)", ["(yok)"] + skus, key="custom_sku2")
-            c_q2 = cc2.number_input("Miktar 2", 1, 20, 1, key="custom_q2", disabled=c_sku2 == "(yok)")
-            c_sku3 = st.selectbox("Ürün 3 (opsiyonel)", ["(yok)"] + skus, key="custom_sku3")
-            c_q3 = st.number_input("Miktar 3", 1, 20, 1, key="custom_q3", disabled=c_sku3 == "(yok)")
-            execute_mode = st.checkbox("Execute modu (stok kopyasında sipariş sonrası stoku göster)", value=False)
-            if st.button("Özel Siparişi Analiz Et", type="secondary"):
-                custom_items = [(c_sku1, c_q1)]
-                if c_sku2 != "(yok)":
-                    custom_items.append((c_sku2, c_q2))
-                if c_sku3 != "(yok)":
-                    custom_items.append((c_sku3, c_q3))
-                custom_order = type("O", (), {
-                    "order_id": "CUSTOM",
-                    "customer_id": "CUSTOM_C",
-                    "created_at": None,
-                    "items": [type("I", (), {"sku": s, "quantity": q})() for s, q in custom_items],
-                    "service_level": "STANDARD",
-                    "total_units": sum(q for _, q in custom_items),
-                })()
-                custom_customer = type("C", (), {"customer_id": "CUSTOM_C", "region": c_region,
-                                                 "latitude": cust_lat, "longitude": cust_lon, "location": None})()
-                ctx = make_ctx()
-                custom_customer.location = type("P", (), {"latitude": cust_lat, "longitude": cust_lon})()
-                ctx.customer = custom_customer
-                cplans = generate_plans(custom_order, custom_customer, ctx)
-                cpartial = generate_partial_report(custom_order, custom_customer, ctx)
-                st.markdown(f"**{c_region}** bölgesine {sum(q for _, q in custom_items)} adet ürün için üretilen planlar:")
-                if not cplans:
-                    st.warning("Bu sepeti karşılayan geçerli plan yok.")
-                for i, p in enumerate(cplans[:3]):
-                    st.markdown(
-                        f'<div class="card"><p><b>#{i + 1} — {p.warehouses_used}</b> ({p.source}) | '
-                        f"Gönderi: {p.shipments} | Toplam: <b>{p.total_cost:.1f}</b> "
-                        f"(rota {p.route_cost:.1f} + split {p.split_cost:.1f} + stok riski {p.inventory_risk:.1f})</p></div>",
-                        unsafe_allow_html=True,
-                    )
-                if execute_mode:
-                    st.markdown("**Execute (önizleme kopyası) — sipariş sonrası stok:**")
-                    rows_e = []
-                    for r in cpartial:
-                        rows_e.append({"Depo": r["warehouse_id"], "Sınıf": r["classification"],
-                                       "Sonrası stok": " | ".join(f"{k}: {v}" for k, v in r["stock_after"].items())})
-                    st.dataframe(pd.DataFrame(rows_e), use_container_width=True, hide_index=True)
-                st.markdown(
-                    '<div class="card"><p>Not: Bu analiz <b>önizlemedir</b>; simülasyonun ana stoğu '
-                    "tüketilmedi (Preview). Execute yalnızca kopya üzerinde hesap yapar.</p></div>",
-                    unsafe_allow_html=True,
-                )
 
     # ===================================================================
     with t3:
@@ -738,25 +1016,88 @@ def main() -> None:
             cost = cost_model.shipment_cost(km, 1, duration)
             critical = policy.is_critical(inv, w.warehouse_id, sku, w.type)
             gated = policy.gated(inv, w, sku, km)
-            candidates.append({"Depo": w.warehouse_id, "Ad": w.name, "Rol": w.type,
-                               "Stok": stock, "Mesafe (km)": round(km, 1), "Tahmini maliyet": round(cost, 1),
-                               "Kritik Stok": "EVET" if critical else "-",
-                               "Mesafe Kapısı": "KAPALI" if gated else ("-" if not critical else "açık")})
-        cand_df = pd.DataFrame(candidates).sort_values("Tahmini maliyet")
+            esik = policy.threshold(w.type)
+            yaricap = policy.radius_km(w.type)
+            rol_tr = "Ana depo (HUB)" if w.type == "HUB" else "Bölge deposu (SATELLITE)"
+
+            # Durum + sebep ACIKCA yazilir: onceki surumde "KAPALI" yaziyordu
+            # ama neden kapali oldugu (esik / yaricap degerleri) gorunmuyordu.
+            if gated:
+                durum = "🔒 Bu siparişe gönderemez"
+                sebep = (f"Stok {stock} adet, {esik} adetlik kritik eşiğin altında; "
+                         f"müşteri de {round(km)} km ile bu deponun {round(yaricap)} km'lik "
+                         "koruma yarıçapı dışında")
+            elif critical:
+                durum = "⚠ Gönderebilir (yakın müşteri)"
+                sebep = (f"Stok {stock} adet, {esik} adetlik kritik eşiğin altında; ancak müşteri "
+                         f"{round(km)} km ile {round(yaricap)} km'lik yarıçap içinde kaldığı için "
+                         "gönderim serbest")
+            else:
+                durum = "✓ Gönderebilir"
+                sebep = f"Stok {stock} adet, {esik} adetlik kritik eşiğin üzerinde"
+
+            candidates.append({"Depo": w.warehouse_id, "Ad": w.name, "Depo rolü": rol_tr,
+                               "Stok (adet)": stock, "Mesafe (km)": round(km, 1),
+                               "Tahmini maliyet": round(cost, 1),
+                               "Bu siparişte kullanılabilir mi?": durum,
+                               "Neden?": sebep})
         st.markdown(f"### SKU-{sku} için {qty} adet: stok bulunan {len(candidates)} depo")
         if not candidates:
             st.warning("Bu miktarı karşılayan depo bulunamadı.")
         else:
+            # Siralama olcutu ACIKCA: tahmini maliyet, kucukten buyuge.
+            # Ayrica mesafe sirasi ayri bir sutun olarak verilir ki "en yakin"
+            # ile "en ucuz" arasindaki fark tabloda gozle gorulebilsin.
+            cand_df = pd.DataFrame(candidates).sort_values("Tahmini maliyet").reset_index(drop=True)
+            cand_df.insert(0, "Sıra (maliyet)", range(1, len(cand_df) + 1))
+            dist_rank = cand_df["Mesafe (km)"].rank(method="min").astype(int)
+            cand_df.insert(1, "Sıra (mesafe)", dist_rank)
+            st.markdown(
+                '<div class="card"><h4>Bu liste neye göre sıralı?</h4>'
+                "<p>Tablo <b>tahmini maliyete göre küçükten büyüğe</b> sıralanmıştır — "
+                "rastgele değildir, depo kodu (W001, W002...) sırası da değildir.</p>"
+                "<p><b>Tahmini maliyet</b> = gönderi çıkış + paketleme + (mesafe × km birim maliyeti) "
+                "+ sürücü/süre + toplama + yol geçiş. Yani mesafeyi <u>içerir</u> ama sadece "
+                "mesafeden ibaret değildir; her gönderinin mesafeden bağımsız sabit bir maliyeti "
+                "vardır.</p>"
+                "<p>İki sıra numarası yan yana verildi: <b>Sıra (maliyet)</b> tablonun kendi "
+                "sıralaması, <b>Sıra (mesafe)</b> ise aynı depoların yalnızca kilometreye göre "
+                "sırası. Bu iki sütunun farklı olduğu her satır, 'en yakın ≠ en ucuz' tezinin "
+                "somut kanıtıdır.</p>"
+                "<p><b>Diğer sütunlar:</b><br>"
+                "• <b>Depo rolü</b> — <b>Ana depo (HUB)</b>: geniş ürün çeşidi ve yüksek stok "
+                "tutan büyük merkez; daha uzaktaki siparişlere de gönderim yapar. "
+                "<b>Bölge deposu (SATELLITE)</b>: dar çeşitle çalışan, esas olarak kendi "
+                "çevresine hizmet eden küçük depo. İkisinin kritik stok eşiği ve koruma yarıçapı "
+                "farklıdır — ana depoda daha yüksektir.<br>"
+                "• <b>Bu siparişte kullanılabilir mi?</b> — deponun stoğu olsa bile sistem oradan "
+                "gönderim yapabilir mi? <b>Neden?</b> sütununda gerekçesi rakamlarıyla yazılıdır.</p>"
+                "<p><b>Not:</b> Bu ekran tek bir ürünü tek bir depodan göndermenin maliyetini "
+                "karşılaştırır. Gerçek sipariş kararı (2. sekme) sepetin tamamına bakar ve buna "
+                "bölme yükü, stok riski ve teslim süresi kalemlerini de ekler — bu yüzden oradaki "
+                "sıralama bu tablodan farklı çıkabilir.</p></div>",
+                unsafe_allow_html=True,
+            )
             nearest = min(cand_df["Mesafe (km)"])
             cheapest_depo = cand_df.iloc[0]
             nearest_depo = cand_df[cand_df["Mesafe (km)"] == nearest].iloc[0]
             st.dataframe(cand_df, use_container_width=True, hide_index=True)
-            insight = (
-                f"En yakın depo <b>{nearest_depo['Depo']}</b> ({nearest_depo['Mesafe (km)']} km, "
-                f"maliyet {nearest_depo['Tahmini maliyet']}) iken en ucuz depo "
-                f"<b>{cheapest_depo['Depo']}</b> ({cheapest_depo['Mesafe (km)']} km, "
-                f"maliyet {cheapest_depo['Tahmini maliyet']})."
-            )
+            if cheapest_depo["Depo"] == nearest_depo["Depo"]:
+                insight = (
+                    f"Bu üründe en yakın depo <b>{nearest_depo['Depo']}</b> "
+                    f"({nearest_depo['Mesafe (km)']} km) aynı zamanda en ucuz depo "
+                    f"({nearest_depo['Tahmini maliyet']} birim) — iki ölçüt burada çakışıyor. "
+                    "Ürünü/bölgeyi değiştirerek ayrıştığı durumları görebilirsiniz."
+                )
+            else:
+                fark = nearest_depo["Tahmini maliyet"] - cheapest_depo["Tahmini maliyet"]
+                insight = (
+                    f"En yakın depo <b>{nearest_depo['Depo']}</b> "
+                    f"({nearest_depo['Mesafe (km)']} km, maliyet {nearest_depo['Tahmini maliyet']}), "
+                    f"ama en ucuz depo <b>{cheapest_depo['Depo']}</b> "
+                    f"({cheapest_depo['Mesafe (km)']} km, maliyet {cheapest_depo['Tahmini maliyet']}). "
+                    f"En yakını seçmek bu üründe <b>{fark:.1f} birim daha pahalıya</b> gelirdi."
+                )
             st.markdown(
                 '<div class="explain"><b>İçgörü:</b> ' + insight + "</div>",
                 unsafe_allow_html=True,
@@ -764,82 +1105,191 @@ def main() -> None:
             m = inventory_sku_map(dataset.warehouses, lambda wid, s: inv.get(wid, s), sku)
             add_legend(m, [("Büyük mavi = bol stok", "#1F618D"), ("Küçük mavi = az stok", "#AED6F1"), ("Gri = stok yok", "#95A5A6")])
             st_folium(m, width="100%", height=460)
-            gated_rows = [c for c in candidates if c["Mesafe Kapısı"] == "KAPALI"]
+            gated_rows = [c for c in candidates
+                          if c["Bu siparişte kullanılabilir mi?"].startswith("🔒")]
             if gated_rows:
                 st.markdown(
-                    '<div class="explain"><b>Kritik stok kapısı:</b> '
-                    f"{len(gated_rows)} depo eşik altı stokta ve bu bölgeye yarıçap dışında kaldığı için "
-                    "optimizer bu siparişte o depolardan gönderim yapamaz (açık alternatif varsa). "
-                    "Depolar: " + ", ".join(c["Depo"] for c in gated_rows) + ".</div>",
+                    '<div class="explain"><b>Kilitli depolar neden kilitli?</b><br>'
+                    f"Bu üründe <b>{len(gated_rows)} deponun</b> stoğu kritik eşiğin altına "
+                    "düşmüş durumda. Bir deponun son birkaç adedi, o deponun <u>kendi yakın "
+                    "çevresindeki</u> müşteriler için ayrılır — uzaktaki bir siparişe gönderilip "
+                    "tükenirse, yarın yakındaki müşteriye verecek malı kalmaz. Seçtiğiniz teslimat "
+                    "bölgesi bu depoların koruma yarıçapı dışında kaldığı için sistem bu siparişte "
+                    "o depoları kullanmıyor.<br>"
+                    "Kilitli depolar: <b>" + ", ".join(c["Depo"] for c in gated_rows) + "</b>.<br>"
+                    "<i>İstisna:</i> başka hiçbir depo siparişi karşılayamıyorsa kilit açılır — "
+                    "müşteriyi karşılıksız bırakmamak önceliklidir.</div>",
                     unsafe_allow_html=True,
                 )
 
     # ===================================================================
     with t4:
-        st.subheader("Analizler — Strateji Karşılaştırması")
+        st.subheader("Analizler — Üç Karar Kuralının Karşılaştırması")
         metrics_df = pd.DataFrame([m.as_dict() for m in comparison.metrics.values()])
-        display = metrics_df.rename(
-            columns={
-                "strategy": "Strateji", "fulfillment_rate": "Karşılama (%)", "split_rate": "Parçalanma (%)",
-                "average_warehouses_per_order": "Ort. depo/sipariş", "average_distance_km": "Ort. mesafe (km)",
-                "average_cost_per_order": "Ort. maliyet/sipariş", "total_estimated_cost": "Toplam maliyet",
-                "unfulfilled_order_count": "Karşılanamayan", "average_split_order_cost": "Maliyet (parçalı)",
-                "average_nonsplit_order_cost": "Maliyet (tek parça)",
-                "average_scarcity_cost": "Ort. stok riski", "average_sla_cost": "Ort. SLA cezası",
-                "average_kargo_cost": "Ort. kargo maliyeti", "average_holding_cost": "Ort. stok taşıma",
+
+        st.markdown(
+            '<div class="card"><h4>Bu ekranda ne var?</h4>'
+            "<p>Aynı siparişler <b>üç farklı karar kuralıyla</b> baştan çalıştırıldı. Aşağıdaki "
+            "tablolar bu üç kuralın aynı işi ne kadar iyi yaptığını gösterir:</p>"
+            "<p>• <b>En Yakın Depo</b> — her ürünü, o ürünü stokta bulunduran en yakın depodan "
+            "gönderir. Sahadaki sezgisel kural, bizim <u>karşılaştırma tabanımız</u>.<br>"
+            "• <b>Açgözlü</b> — siparişi mümkün olduğunca az depoya sığdırmaya çalışır. Tek "
+            "derdi kutu sayısını küçültmektir, maliyet değil.<br>"
+            "• <b>Optimizasyon</b> — sepetin tamamı için <u>toplam maliyeti</u> en düşük depo "
+            "kombinasyonunu matematiksel olarak seçer.</p>"
+            "<p><b>Hangisi gerçekte uygulanıyor?</b> Sistemin çalıştırdığı ve önerdiği kural "
+            "<b>Optimizasyon</b>'dur. Diğer ikisi hiçbir siparişe uygulanmaz; yalnızca "
+            "<u>&quot;o kural kullanılsaydı ne olurdu?&quot;</u> sorusunun hesabıdır — yani "
+            "kıyas noktasıdır. Tabloları, <b>Optimizasyon satırını En Yakın Depo satırıyla</b> "
+            "kıyaslayarak okuyun.</p>"
+            "<p><b>Bu sekmede sırasıyla:</b> ① üç kuralın genel karşılaştırması → "
+            "② parçalanmanın (siparişin birden fazla kutuya bölünmesinin) ayrıntılı analizi → "
+            "③ tek bir siparişte ne olduğu → ④ sonucun farklı koşullarda da geçerli olup "
+            "olmadığı.</p></div>",
+            unsafe_allow_html=True,
+        )
+
+        # Kutu dagilimini metriklerden degil, ham sonuclardan hesapla: metrikteki
+        # single_warehouse_orders alani hic sevk edilemeyen (0 depolu) siparisleri
+        # de "tek depo" sayiyor; burada dogru ayrimi gosteriyoruz.
+        def _box_counts(name: str) -> dict:
+            res = comparison.order_results[name]
+            return {
+                "tek": sum(1 for r in res if r.warehouse_count == 1),
+                "bolunen": sum(1 for r in res if r.warehouse_count > 1),
+                "sifir": sum(1 for r in res if r.warehouse_count == 0),
             }
-        ).replace({"NearestAvailable": "En Yakın Depo", "Greedy": "Açgözlü", "Optimizer": "Optimizasyon"})
-        display["Karşılama (%)"] = (display["Karşılama (%)"] * 100).round(2)
-        display["Parçalanma (%)"] = (display["Parçalanma (%)"] * 100).round(2)
-        st.dataframe(display, use_container_width=True, hide_index=True)
+
+        st.markdown("#### Tablo 1 — Siparişlere ne oldu?")
+        rows_a = []
+        for name in ["NearestAvailable", "Greedy", "Optimizer"]:
+            m = comparison.metrics[name]
+            bc = _box_counts(name)
+            rows_a.append({
+                "Karar kuralı": STRATEGY_TR[name],
+                "Toplam sipariş": m.total_orders,
+                "Tam karşılanan sipariş": m.fulfilled_orders,
+                "Karşılama oranı (%)": round(m.fulfillment_rate * 100, 2),
+                "Tek kutuda çıkan sipariş": bc["tek"],
+                "Bölünen sipariş (2+ kutu)": bc["bolunen"],
+                "Bölünme oranı (%)": round(m.split_rate * 100, 2),
+                "Ortalama kutu / sipariş": round(m.average_warehouses_per_order, 2),
+                "En çok kaç kutu": m.max_warehouses_per_order,
+                "Hiç gönderilemeyen sipariş": bc["sifir"],
+            })
+        st.dataframe(pd.DataFrame(rows_a), use_container_width=True, hide_index=True)
+        st.markdown(
+            '<div class="card"><p><b>Sütunlar ne demek?</b></p>'
+            "<p>• <b>Tam karşılanan sipariş / Karşılama oranı</b> — sepetteki <u>her ürünün her "
+            "adedi</u> gönderilebildi mi? Bir ürünün 3 adedinden 2'si gittiyse o sipariş tam "
+            "karşılanmış sayılmaz. <b>Yüksek olması iyidir.</b><br>"
+            "• <b>Tek kutuda çıkan sipariş</b> — müşteriye tek paket gitti. <b>Yüksek iyidir.</b><br>"
+            "• <b>Bölünen sipariş / Bölünme oranı</b> — müşteri tek sipariş verdi ama eve 2 veya "
+            "daha fazla ayrı kargo gitti. Her ek kutu ayrı maliyet ve ayrı bekleme demek. "
+            "<b>Düşük olması iyidir.</b><br>"
+            "• <b>Ortalama kutu / sipariş</b> — bölünmenin ortalama şiddeti. 1,00 = hiç bölünme "
+            "yok; 1,72 = her 100 siparişte 172 kutu çıkıyor. <b>Düşük iyidir.</b><br>"
+            "• <b>En çok kaç kutu</b> — en kötü vaka: tek bir siparişin bölündüğü azami parça "
+            "sayısı.<br>"
+            "• <b>Hiç gönderilemeyen sipariş</b> — hiçbir depoda ürün bulunamadığı için tek bir "
+            "kutu bile çıkmayan sipariş. <b>Düşük iyidir.</b> (Bu siparişler bölünme oranının "
+            "paydasına girer ama 'tek kutuda çıkan' sayısına <u>girmez</u>.)</p></div>",
+            unsafe_allow_html=True,
+        )
+
+        st.markdown("#### Tablo 2 — Bu kararlar kaça mal oldu?")
+        rows_b = []
+        for name in ["NearestAvailable", "Greedy", "Optimizer"]:
+            m = comparison.metrics[name]
+            rows_b.append({
+                "Karar kuralı": STRATEGY_TR[name],
+                "Ortalama mesafe (km/sipariş)": round(m.average_distance_km, 1),
+                "Ortalama maliyet (birim/sipariş)": round(m.average_cost_per_order, 2),
+                "Toplam maliyet (birim)": round(m.total_estimated_cost, 0),
+                "— bunun kargo payı": round(m.average_kargo_cost, 2),
+                "— stok riski payı": round(m.average_scarcity_cost, 2),
+                "— teslim süresi cezası payı": round(m.average_sla_cost, 2),
+                "— stok taşıma payı": round(m.average_holding_cost, 2),
+                "Bölünen siparişlerin ort. maliyeti": round(m.average_split_order_cost, 2),
+                "Tek kutuluk siparişlerin ort. maliyeti": round(m.average_nonsplit_order_cost, 2),
+            })
+        st.dataframe(pd.DataFrame(rows_b), use_container_width=True, hide_index=True)
+        st.markdown(
+            '<div class="card"><p><b>Sütunlar ne demek?</b></p>'
+            "<p>• <b>Ortalama mesafe</b> — bir siparişin <u>tüm kutularının</u> kat ettiği yolun "
+            "toplamı. Sipariş 2 kutuya bölündüyse iki deponun mesafesi de sayılır; bu yüzden "
+            "bölünmeyi azaltmak mesafeyi de kısaltır. <b>Düşük iyidir.</b><br>"
+            "• <b>Ortalama maliyet / sipariş</b> — <u>karar için bakılacak asıl rakam budur.</u> "
+            "İçinde yol, sürücü, kutu, toplama, kargo, bölme yükü, stok riski ve teslim süresi "
+            "cezasının hepsi vardır. <b>Düşük iyidir.</b><br>"
+            "• <b>Toplam maliyet</b> — aynı rakamın tüm siparişler için toplamı.<br>"
+            "• <b>“— ile başlayan satırlar”</b> — ortalama maliyetin <u>içindeki</u> alt kalemler, "
+            "ayrı bir maliyet değil. Kargo genelde en büyük paydır; stok riski ve teslim süresi payı "
+            "sıfıra yakınsa o kısıtlar bu koşuda devreye girmiyor demektir.<br>"
+            "• <b>Bölünen siparişlerin ort. maliyeti</b> ile <b>tek kutuluk siparişlerin ort. "
+            "maliyeti</b> — bölünmenin bedelini gösterir: bölünen bir sipariş, tek kutuluk bir "
+            "siparişin yaklaşık "
+            f"{tr(comparison.metrics['NearestAvailable'].average_split_order_cost / max(1e-9, comparison.metrics['NearestAvailable'].average_nonsplit_order_cost), 1)}"
+            " katına mal oluyor. <b>Dikkat:</b> bu son iki sütunu satırdan satıra "
+            "(kuraldan kurala) kıyaslamayın — her kural farklı siparişleri farklı kovalara "
+            "koyduğu için sayılar aynı şeyi ölçmez. Kuralları kıyaslarken "
+            "<b>Ortalama maliyet / sipariş</b> sütununa bakın.</p>"
+            "</div>",
+            unsafe_allow_html=True,
+        )
 
         opt_m = metrics_df[metrics_df["strategy"] == "Optimizer"].iloc[0]
         near_m = metrics_df[metrics_df["strategy"] == "NearestAvailable"].iloc[0]
         st.markdown(
-            f'<div class="explain"><b>Sonuç:</b> Optimizasyon parçalanmayı '
-            f"%{ (near_m['split_rate'] - opt_m['split_rate']) / near_m['split_rate'] * 100:.1f} azalttı, "
-            f"maliyeti %{ (near_m['average_cost_per_order'] - opt_m['average_cost_per_order']) / near_m['average_cost_per_order'] * 100:.1f} düşürdü, "
-            f"mesafeyi %{ (near_m['average_distance_km'] - opt_m['average_distance_km']) / near_m['average_distance_km'] * 100:.1f} kısalttı.</div>",
+            f'<div class="explain"><b>Sonuç:</b> En Yakın Depo tabanına kıyasla Optimizasyon, '
+            f"parçalanmayı %{tr((near_m['split_rate'] - opt_m['split_rate']) / near_m['split_rate'] * 100)} azalttı, "
+            f"sipariş başına maliyeti %{tr((near_m['average_cost_per_order'] - opt_m['average_cost_per_order']) / near_m['average_cost_per_order'] * 100)} düşürdü, "
+            f"ortalama mesafeyi %{tr((near_m['average_distance_km'] - opt_m['average_distance_km']) / near_m['average_distance_km'] * 100)} kısalttı. "
+            "Açgözlü kural ikisinin arasında kalır: parçalanmayı en çok o azaltır ama maliyeti "
+            "optimizasyon kadar düşüremez, çünkü yalnızca gönderi sayısını küçültmeye bakar, "
+            "toplam maliyeti değil.</div>",
             unsafe_allow_html=True,
         )
 
-        st.markdown("### Karar Su Şelalesi (waterfall) — örnek sipariş")
-        wf_ids = order_ids[:200]
-        wf_sel = st.selectbox("Su şelalesi için sipariş", wf_ids, index=5)
-        wf = order_explanation(wf_sel)
-        wf_ex = wf["explanation"]
-        near_bd = wf_ex.nearest_breakdown
-        opt_bd = wf_ex.breakdown
-        comps = [
-            ("Gönderim çıkış + paketleme", near_bd.dispatch + near_bd.packaging, opt_bd.dispatch + opt_bd.packaging),
-            ("Mesafe", near_bd.distance, opt_bd.distance),
-            ("Sürücü/süre", near_bd.time, opt_bd.time),
-            ("Toplama", near_bd.picking, opt_bd.picking),
-            ("Toll", near_bd.toll, opt_bd.toll),
-            ("Parçalama", near_bd.split, opt_bd.split),
-            ("Stok kıtlığı riski", near_bd.scarcity, opt_bd.scarcity),
-            ("SLA", near_bd.sla, opt_bd.sla),
-        ]
-        fig, ax = plt.subplots(figsize=(9, 4))
-        labels = [c[0] for c in comps]
-        x = range(len(labels))
-        ax.bar(x, [c[2] for c in comps], width=0.4, label="Optimizer", color=COLORS["Optimizer"])
-        ax.bar([i + 0.4 for i in x], [c[1] for c in comps], width=0.4, label="En Yakın Depo", color=COLORS["NearestAvailable"])
-        ax.set_xticks([i + 0.2 for i in x])
-        ax.set_xticklabels(labels, rotation=20, fontsize=8)
-        ax.set_ylabel("sim. birimi")
-        ax.legend(fontsize=8)
-        ax.grid(axis="y", alpha=0.3)
-        st.pyplot(fig)
+        st.markdown("---")
+        st.markdown("### Parçalanma (Split) Analizi — bir sipariş neden birden fazla kutuda gidiyor?")
 
-        scenario_csv = PROJECT_ROOT / "data" / "outputs" / "scenario_comparison.csv"
-        if scenario_csv.exists():
-            st.markdown("### Senaryo karşılaştırması")
-            st.dataframe(pd.read_csv(scenario_csv, encoding="utf-8-sig"), use_container_width=True, hide_index=True)
+        # --- 0) Once KAVRAM: yonetici "split" kelimesini bilmek zorunda degil --
+        st.markdown(
+            '<div class="card"><h4>Önce kavram: parçalanma nedir?</h4>'
+            "<p>Bir müşteri sepetine 3 ürün atıyor. Bu 3 ürünün <b>hepsi aynı depoda varsa</b> "
+            "sipariş <b>tek kutuda</b> çıkar. Ama ürünlerden biri o depoda yoksa, o ürün "
+            "<b>başka bir depodan</b> gönderilmek zorunda kalır. Müşteri tek sipariş verdi ama "
+            "eve <b>iki ayrı kargo</b> geliyor. İşte buna <b>parçalanma (split)</b> diyoruz.</p>"
+            "<p><b>Neden para kaybettirir?</b> İkinci kutu bedava değildir. Fazladan açılan her kutu "
+            "için şunlar ödenir:</p>"
+            f"<p>&nbsp;&nbsp;① <b>Gönderi çıkış: {tr(float(config.get('cost.dispatch_cost', 10.0)))} birim</b> — "
+            "irsaliye, elleçleme, kargoya teslim gibi her kutu için bir kez oluşan sabit masraf<br>"
+            f"&nbsp;&nbsp;② <b>Paketleme: {tr(float(config.get('cost.packaging_cost_per_shipment', 5.0)))} birim</b> — "
+            "koli, dolgu, bant, etiket<br>"
+            f"&nbsp;&nbsp;③ <b>Bölme yükü: {tr(float(config.get('cost.split_penalty', 15.0)))} birim</b> — "
+            "<i>hemen aşağıda açıklanıyor</i><br>"
+            f"&nbsp;&nbsp;<b>Toplam: {tr(float(config.get('cost.dispatch_cost', 10.0)) + float(config.get('cost.packaging_cost_per_shipment', 5.0)) + float(config.get('cost.split_penalty', 15.0)))} birim</b>, "
+            "üstüne ikinci deponun yol ve kargo masrafı.</p>"
+            '<div class="explain"><b>Bölme yükü nedir? (en çok karıştırılan kalem)</b><br>'
+            "Bu, kimseye kesilen bir fatura <u>değildir</u>. Sipariş bölündüğünde ortaya çıkan "
+            "ama hiçbir faturada görünmeyen yükün paraya çevrilmiş halidir:<br>"
+            "&nbsp;&nbsp;• müşteri iki paketi iki ayrı gün bekler, memnuniyeti düşer<br>"
+            "&nbsp;&nbsp;• iki ayrı takip numarası ve iki ayrı teslimat izlenir<br>"
+            "&nbsp;&nbsp;• &quot;diğer ürünüm nerede?&quot; çağrıları çağrı merkezine yük bindirir<br>"
+            "&nbsp;&nbsp;• iki paketten birinin iade edilme ihtimali artar<br>"
+            "Bu yükü modele koymazsak sistem siparişi bölmeyi <b>bedava</b> sanır ve gereksiz "
+            f"yere böler. Bu yüzden fazladan her kutu için sabit "
+            f"{tr(float(config.get('cost.split_penalty', 15.0)))} birim eklenir "
+            f"(<b>tek kutu: 0 &nbsp;·&nbsp; iki kutu: {tr(float(config.get('cost.split_penalty', 15.0)))} "
+            f"&nbsp;·&nbsp; üç kutu: {tr(2 * float(config.get('cost.split_penalty', 15.0)))}</b>). "
+            "Bu rakam bir varsayımdır; Ne Olurdu Testi sekmesinden değiştirip sonuca etkisini "
+            "ölçebilirsiniz.</div>"
+            "<p><b>Bu bölümün sorusu şu:</b> Optimizasyon bu parçalanmayı ne kadar azaltıyor ve "
+            "bu kaç para ediyor?</p></div>",
+            unsafe_allow_html=True,
+        )
 
-    # ===================================================================
-    with t5:
-        st.subheader("Split Analizi — Parçalanmanın Maliyeti")
         ship_df_rows, order_rows = [], []
         for name, results_list in comparison.order_results.items():
             for r in results_list:
@@ -851,156 +1301,611 @@ def main() -> None:
                                              "warehouse_id": a.warehouse_id, "sku": item.sku,
                                              "qty": item.quantity})
         o_df = pd.DataFrame(order_rows)
+        total_orders = int(len(o_df[o_df["strategy"] == "Optimizer"]))
         near_split = int((o_df[o_df["strategy"] == "NearestAvailable"]["warehouse_count"] > 1).sum())
         opt_split = int((o_df[o_df["strategy"] == "Optimizer"]["warehouse_count"] > 1).sum())
         avoided = near_split - opt_split
-        extra_packages = 0
         piv = o_df.pivot_table(index="order_id", columns="strategy", values="warehouse_count")
         piv = piv[["NearestAvailable", "Optimizer"]].dropna()
         extra_packages = int((piv["NearestAvailable"] - piv["Optimizer"]).clip(lower=0).sum())
-        pkg_cost = float(config.get("cost.packaging_cost_per_shipment", 5.0)) + float(config.get("cost.dispatch_cost", 10.0))
+        pkg_cost = (float(config.get("cost.packaging_cost_per_shipment", 5.0))
+                    + float(config.get("cost.dispatch_cost", 10.0))
+                    + float(config.get("cost.split_penalty", 15.0)))
+
+        # --- 1) 4 kart: her birinin altinda ne demek oldugu yazili ------------
+        st.markdown("### Rakamlar")
         c1, c2, c3, c4 = st.columns(4)
-        for col, (num, label) in zip(
-            [c1, c2, c3, c4],
-            [
-                (f"{near_split:,}", "Split sipariş — En Yakın Depo"),
-                (f"{opt_split:,}", "Split sipariş — Optimizer"),
-                (f"{avoided:,}", "Önlenen split sipariş"),
-                (f"{extra_packages * pkg_cost:,.0f}", "Önlenen paket/gönderim maliyeti"),
-            ],
-        ):
-            col.markdown(f'<div class="card"><div class="kpi-num">{num}</div><div class="kpi-label">{label}</div></div>', unsafe_allow_html=True)
+        cards5 = [
+            (tr(near_split, 0), "Parçalanan sipariş — En Yakın Depo",
+             f"{tr(total_orders, 0)} siparişin {tr(near_split, 0)} tanesi (%{tr(near_split / total_orders * 100)}) "
+             "birden fazla kutuda gidiyordu"),
+            (tr(opt_split, 0), "Parçalanan sipariş — Optimizasyon",
+             f"aynı siparişlerin sadece {tr(opt_split, 0)} tanesi (%{tr(opt_split / total_orders * 100)}) "
+             "parçalanıyor"),
+            (tr(avoided, 0), "Kurtarılan sipariş",
+             "bu kadar sipariş artık müşteriye tek kutuda gidiyor"),
+            (tr(extra_packages * pkg_cost, 0), "Önlenen kutu maliyeti (birim)",
+             f"{tr(extra_packages, 0)} ek kutu × {tr(pkg_cost)} birim"),
+        ]
+        for col, (num, label, note) in zip([c1, c2, c3, c4], cards5):
+            col.markdown(
+                f'<div class="card"><div class="kpi-num">{num}</div>'
+                f'<div class="kpi-label"><b>{label}</b><br>{note}</div></div>',
+                unsafe_allow_html=True,
+            )
+
+        # --- 2) Kac kutuya bolunuyor? En sezgisel tablo ------------------------
+        st.markdown("### Sipariş kaç kutuya bölünüyor?")
         st.markdown(
-            '<div class="card"><p><b>Okuma:</b> Projenin ana hipotezi bu ekrandadır. '
-            "Sipariş parçalandığında her parça yeni bir gönderim + paketleme maliyeti üretir. "
-            "Optimizer, parçalanmayı birleştirerek bu maliyetleri önler. "
-            "Yukarıdaki rakamlar simülasyon varsayımıyla hesaplanmıştır.</p></div>",
+            f'<div class="card"><p>Aşağıdaki tablo tek soruya cevap verir: <b>{tr(total_orders, 0)} siparişin '
+            "kaçı 1 kutu, kaçı 2 kutu, kaçı 3+ kutu olarak çıkıyor?</b> Soldaki sütun taban "
+            "kuralı, sağdaki optimizasyon. <b>1 kutu satırının büyümesi</b> ve alt satırların "
+            "küçülmesi istediğimiz şeydir.</p></div>",
             unsafe_allow_html=True,
         )
-        st.markdown("### Bölge bazında parçalanma (En Yakın Depo)")
+        box_rows = []
+        max_wh = int(o_df["warehouse_count"].max())
+        for k in range(0, max_wh + 1):
+            n_near = int((o_df[o_df["strategy"] == "NearestAvailable"]["warehouse_count"] == k).sum())
+            n_opt = int((o_df[o_df["strategy"] == "Optimizer"]["warehouse_count"] == k).sum())
+            if n_near == 0 and n_opt == 0:
+                continue
+            label = "Hiç gönderilemedi (stok yok)" if k == 0 else (
+                "1 kutu — sipariş bölünmedi ✓" if k == 1 else f"{k} kutu — {k} ayrı depodan")
+            box_rows.append({
+                "Sipariş kaç kutuya bölündü": label,
+                "En Yakın Depo (adet)": n_near,
+                "En Yakın Depo (%)": round(n_near / total_orders * 100, 1),
+                "Optimizasyon (adet)": n_opt,
+                "Optimizasyon (%)": round(n_opt / total_orders * 100, 1),
+                "Değişim (adet)": n_opt - n_near,
+            })
+        st.dataframe(pd.DataFrame(box_rows), use_container_width=True, hide_index=True)
+        one_box_near = int((o_df[o_df["strategy"] == "NearestAvailable"]["warehouse_count"] == 1).sum())
+        one_box_opt = int((o_df[o_df["strategy"] == "Optimizer"]["warehouse_count"] == 1).sum())
+        st.markdown(
+            '<div class="explain"><b>Bu tablonun tek cümlesi:</b> Tek kutuda çıkan sipariş '
+            f"sayısı <b>{tr(one_box_near, 0)} → {tr(one_box_opt, 0)}</b> yükseldi "
+            f"(+{tr(one_box_opt - one_box_near, 0)} sipariş). En çok azalan grup, 2 kutuya "
+            "bölünen siparişler; yani optimizasyonun kazancı ağırlıkla <b>ikinci kutuyu "
+            "kapatmaktan</b> geliyor, 4-5 kutuluk uç vakalardan değil.</div>",
+            unsafe_allow_html=True,
+        )
+
+        # --- 3) Somut ornek: gercek bir siparis -------------------------------
+        st.markdown("### Somut örnek — gerçekten ne oluyor?")
+        example = None
+        for oid in piv.index:
+            if piv.loc[oid, "NearestAvailable"] >= 2 and piv.loc[oid, "Optimizer"] == 1:
+                example = oid
+                break
+        if example is not None:
+            ex_near = next(r for r in comparison.order_results["NearestAvailable"] if r.order_id == example)
+            ex_opt = next(r for r in comparison.order_results["Optimizer"] if r.order_id == example)
+            ex_order = next(o for o in dataset.orders if o.order_id == example)
+            ex_cust = dataset.customer_by_id()[ex_order.customer_id]
+            near_lines = "<br>".join(
+                f"&nbsp;&nbsp;📦 Kutu {i + 1}: <b>{a.warehouse_id}</b> deposundan "
+                + ", ".join(f"{it.sku} × {it.quantity}" for it in a.items)
+                + f" &nbsp;({tr(a.distance_km)} km)"
+                for i, a in enumerate(ex_near.assignments)
+            )
+            opt_lines = "<br>".join(
+                f"&nbsp;&nbsp;📦 Kutu {i + 1}: <b>{a.warehouse_id}</b> deposundan "
+                + ", ".join(f"{it.sku} × {it.quantity}" for it in a.items)
+                + f" &nbsp;({tr(a.distance_km)} km)"
+                for i, a in enumerate(ex_opt.assignments)
+            )
+            ex_gain = ex_near.estimated_cost - ex_opt.estimated_cost
+            # Hangi kararin UYGULANDIGI acikca isaretlenir: sistem Optimizasyon
+            # kuralini calistirir; En Yakin Depo yalnizca karsilastirma tabanidir
+            # ve hicbir siparise uygulanmaz.
+            st.markdown(
+                f'<div class="card"><h4>{example} — müşteri: {ex_cust.region}</h4>'
+                f"<p><b>Sepet:</b> " + ", ".join(f"{i.sku} × {i.quantity}" for i in ex_order.items) + "</p>"
+                '<div style="border-left:5px solid #1E8449;background:#EAF5EC;padding:10px 14px;'
+                'border-radius:8px;margin:10px 0;">'
+                '<p style="margin:0 0 4px 0;"><b>✅ SİSTEMİN UYGULADIĞI KARAR — Optimizasyon</b></p>'
+                f"<p style=\"margin:0;\">Müşteriye <b>{ex_opt.warehouse_count} kutu</b> gider:<br>"
+                f"{opt_lines}<br>&nbsp;&nbsp;→ toplam <b>{tr(ex_opt.estimated_cost)} birim</b></p></div>"
+                '<div style="border-left:5px solid #C0392B;background:#FBEEEC;padding:10px 14px;'
+                'border-radius:8px;margin:10px 0;">'
+                '<p style="margin:0 0 4px 0;"><b>❌ UYGULANMADI — En Yakın Depo (yalnızca '
+                "karşılaştırma tabanı)</b></p>"
+                f"<p style=\"margin:0;\">Eski/sezgisel kural kullanılsaydı müşteriye "
+                f"<b>{ex_near.warehouse_count} ayrı kutu</b> giderdi:<br>"
+                f"{near_lines}<br>&nbsp;&nbsp;→ toplam <b>{tr(ex_near.estimated_cost)} birim</b></p></div>"
+                f"<p style=\"color:#1E8449\"><b>Bu tek siparişte kazanç: {tr(ex_gain)} birim</b> — "
+                "ve müşteri tek paket alıyor. Yukarıdaki "
+                f"{tr(avoided, 0)} rakamı, bunun gibi siparişlerin sayısıdır.</p>"
+                '<p style="font-size:12px;color:#5b6472;margin-top:8px;">Not: Kırmızı kutu '
+                "gerçekleşen bir olay değildir; <u>aynı sipariş eski kuralla yapılsaydı</u> ne "
+                "olacağının hesabıdır. Simülasyonda stoğu tüketen ve raporlanan karar yeşil "
+                "kutudaki karardır.</p></div>",
+                unsafe_allow_html=True,
+            )
+        else:
+            st.info("Bu koşuda taban kuralının böldüğü ama optimizasyonun tek kutuda çözdüğü "
+                    "bir sipariş bulunamadı.")
+
+        # --- 4) Bolge bazinda: nerede sorun var? ------------------------------
+        st.markdown("### Sorun hangi bölgelerde yoğunlaşıyor?")
+        st.markdown(
+            '<div class="card"><p>Parçalanma her bölgede aynı değildir. Yüksek parçalanma oranı '
+            "olan bölge şu demektir: <b>oradaki müşterilerin sepetleri yakındaki depolardan tek "
+            "seferde kapatılamıyor</b> — yani o bölgenin depolarında ürün çeşitliliği yetersiz. "
+            "Bu tablo, hangi bölgede <b>stok yerleşimini düzeltmenin</b> en çok işe yarayacağını "
+            "gösterir. Son sütun, optimizasyonun o bölgede sorunun ne kadarını yazılım tarafında "
+            "çözebildiğini söyler; <b>kalan kısım fiziksel bir stok problemidir</b> ve ancak "
+            "ürünü o bölgeye koyarak çözülür.</p></div>",
+            unsafe_allow_html=True,
+        )
         cust_map = {o.order_id: dataset.customer_by_id()[o.customer_id].region for o in dataset.orders}
         piv2 = piv.reset_index()
         piv2["Bölge"] = piv2["order_id"].map(cust_map)
         region_rows = []
         for region, grp in piv2.groupby("Bölge"):
+            near_pct = (grp["NearestAvailable"] > 1).mean() * 100
+            opt_pct = (grp["Optimizer"] > 1).mean() * 100
             region_rows.append({
-                "Bölge": region, "Sipariş": len(grp),
-                "Nearest parçalanma (%)": round((grp["NearestAvailable"] > 1).mean() * 100, 1),
-                "Optimizer parçalanma (%)": round((grp["Optimizer"] > 1).mean() * 100, 1),
+                "Bölge": region,
+                "Sipariş sayısı": len(grp),
+                "Parçalanan sipariş % — taban kuralı": round(near_pct, 1),
+                "Parçalanan sipariş % — optimizasyon": round(opt_pct, 1),
+                "Optimizasyonun çözdüğü kısım (puan)": round(near_pct - opt_pct, 1),
+                "Yazılımla çözülemeyen (kalan %)": round(opt_pct, 1),
             })
-        st.dataframe(pd.DataFrame(region_rows).sort_values("Nearest parçalanma (%)", ascending=False), use_container_width=True, hide_index=True)
-
-    # ===================================================================
-    with t6:
-        st.subheader("Rota Ekonomisi — Hızlı mı, Ücretsiz mi?")
-        st.markdown(
-            '<div class="card"><p>Her aday depo için iki rota profili karşılaştırılır: '
-            "<b>FASTEST</b> (ücretli yol dahil, kısa süre) ve <b>NO_TOLL</b> (ücretli yoldan kaçınır). "
-            "Gerçek karayolu verisi (Google API anahtarı) yoksa sistem tahmini değerlerle çalışır "
-            
-"ve toll = 0 gösterir; veri kaynağı her satırda etiketlenir.</p></div>",
-            unsafe_allow_html=True,
+        reg_df = pd.DataFrame(region_rows).sort_values(
+            "Yazılımla çözülemeyen (kalan %)", ascending=False
         )
-        rt_orders = [o.order_id for o in dataset.orders[:500]]
-        rt_sel = st.selectbox("Sipariş", rt_orders, index=10)
-        rt_order = next(o for o in dataset.orders if o.order_id == rt_sel)
-        rt_customer = dataset.customer_by_id()[rt_order.customer_id]
-        ranked = sorted(dataset.warehouses, key=lambda w: haversine_km(rt_customer.latitude, rt_customer.longitude, w.latitude, w.longitude))[:5]
-        cost_model = CostModel(config)
-        provider = HaversineRouteProvider()
-        rows = []
-        for w in ranked:
-            fast = provider.get_route(rt_customer.location, w.location, "FASTEST")
-            free = provider.get_route(rt_customer.location, w.location, "NO_TOLL")
-            rows.append({
-                "Depo": w.warehouse_id,
-                "FASTEST km": round(fast.distance_km, 1),
-                "FASTEST süre (dk)": round((fast.duration_seconds or 0) / 60),
-                "FASTEST toll": fast.toll_cost if fast.toll_cost is not None else "Bilinmiyor",
-                "FASTEST maliyet": round(cost_model.shipment_cost(fast.distance_km, 1, (fast.duration_seconds or 0) / 60, fast.toll_cost), 1),
-                "NO_TOLL km": round(free.distance_km, 1),
-                "NO_TOLL süre (dk)": round((free.duration_seconds or 0) / 60),
-                "NO_TOLL toll": free.toll_cost if free.toll_cost is not None else "Bilinmiyor",
-                "NO_TOLL maliyet": round(cost_model.shipment_cost(free.distance_km, 1, (free.duration_seconds or 0) / 60, free.toll_cost), 1),
-                "Veri kaynağı": "HAVERSINE" if not GoogleRoutesProvider.configured() else "GOOGLE_ROUTES",
-            })
-        st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
-        if not (GoogleRoutesProvider.configured() or OpenRouteServiceRouteProvider.configured()):
-            st.warning("Routing API anahtarı tanımlı değil — rota değerleri kuş uçuşu (Haversine) "
-                       "tahminidir; toll bilgisi bilinmiyor. OPENROUTESERVICE_API_KEY veya "
-                       "GOOGLE_MAPS_API_KEY tanımlarsanız gerçek karayolu mesafe/süre/toll gösterilir.")
-
-        # Üst yönetici özeti (spec 32)
-        st.markdown("### Seçili sipariş — rota ekonomisi özeti")
-        re_order = st.selectbox("Sipariş", [o.order_id for o in dataset.orders[:500]], index=10, key="route_econ_order")
-        re_o = next(o for o in dataset.orders if o.order_id == re_order)
-        re_cust = dataset.customer_by_id()[re_o.customer_id]
-        re_analysis = order_plan_analysis(re_order)
-        if re_analysis["plans"]:
-            re_best = re_analysis["plans"][0]
-            re_wid = re_best.warehouses_used[0]
-            re_ctx = re_analysis["ctx"]
-            re_km = re_ctx.distance_km(re_wid, re_cust)
-            re_dur = re_ctx.duration_minutes(re_wid)
-            re_provider = HaversineRouteProvider()
-            re_fast = re_provider.get_route(re_cust.location, re_ctx.warehouse_by_id(re_wid).location, RouteProfile.FASTEST.value)
-            re_free = re_provider.get_route(re_cust.location, re_ctx.warehouse_by_id(re_wid).location, RouteProfile.NO_HIGHWAY_NO_TOLL.value)
-            cost_model = CostModel(config)
-            re_fast_cost = cost_model.shipment_cost(re_fast.distance_km, 1, (re_fast.duration_seconds or 0) / 60, re_fast.toll_cost)
-            re_free_cost = cost_model.shipment_cost(re_free.distance_km, 1, (re_free.duration_seconds or 0) / 60, re_free.toll_cost)
-            re_kalemler = [(re_ctx.products[i.sku], i.quantity) for i in re_o.items if re_ctx.products.get(i.sku) is not None]
-            carrier_line = ""
-            if re_kalemler:
-                from src.shipping.carrier_service import CarrierService
-
-                carrier = CarrierService(config).assign_for_shipment(re_kalemler)
-                if carrier:
-                    carrier_line = (f"<p><b>Kargo:</b> {carrier.atana_kargo} — desi {carrier.hesaplanan_desi} — "
-                                    f"{carrier.toplam_maliyet:.2f} TL — {carrier.teslimat_taahhudu} "
-                                    f"(kaynak: {carrier.kaynak})</p>")
-                else:
-                    carrier_line = "<p><b>Kargo:</b> Kategori kargo tarifesine eşlenmedi — kargo maliyeti hesaba katılmadı</p>"
+        st.dataframe(reg_df, use_container_width=True, hide_index=True)
+        if not reg_df.empty:
+            worst = reg_df.iloc[0]
+            best_fix = reg_df.sort_values("Optimizasyonun çözdüğü kısım (puan)", ascending=False).iloc[0]
             st.markdown(
-                f'<div class="card"><h4>Önerilen depo: {re_wid}</h4>'
-                f"<p><b>Varsayılan rota (ücretsiz, otobansız):</b> {re_free.distance_km:.1f} km / "
-                f"{(re_free.duration_seconds or 0) / 60:.0f} dk — maliyet {re_free_cost:.1f}</p>"
-                f"<p><b>Hızlı alternatif (ücretli olabilir):</b> {re_fast.distance_km:.1f} km / "
-                f"{(re_fast.duration_seconds or 0) / 60:.0f} dk — maliyet {re_fast_cost:.1f}</p>"
-                f"<p><b>Maliyet farkı:</b> {re_free_cost - re_fast_cost:+.1f} | "
-                f"<b>Zaman farkı:</b> {((re_free.duration_seconds or 0) - (re_fast.duration_seconds or 0)) / 60:+.0f} dk</p>"
-                f"{carrier_line}"
-                f"<p>Veri kaynağı: {'OPENROUTESERVICE' if OpenRouteServiceRouteProvider.configured() else ('GOOGLE_ROUTES' if GoogleRoutesProvider.configured() else 'HAVERSINE tahmini')}</p></div>",
+                '<div class="explain"><b>Aksiyon:</b> En sorunlu bölge '
+                f"<b>{worst['Bölge']}</b> — optimizasyondan sonra bile siparişlerin "
+                f"%{tr(worst['Yazılımla çözülemeyen (kalan %)'])}'i parçalanmaya devam ediyor. "
+                "Burada yapılacak iş yazılım değil <b>stok yerleşimidir</b>: o bölgenin deposuna "
+                "eksik ürün gruplarını koymak. Buna karşılık "
+                f"<b>{best_fix['Bölge']}</b> bölgesinde optimizasyon tek başına "
+                f"{tr(best_fix['Optimizasyonun çözdüğü kısım (puan)'])} puanlık iyileşme "
+                "sağlıyor — orada ek stok yatırımı gerekmiyor.</div>",
                 unsafe_allow_html=True,
             )
 
-    # ===================================================================
-    with t7:
-        st.subheader("Ne Olurdu Testi — Parametre Duyarlılık Analizi")
+        # ---- Tek siparis incelemesi (eski "waterfall" grafigi kaldirildi) ----
+        # Grafik iki stratejinin kalemlerini yan yana cubuk olarak gosteriyordu
+        # ama hangi rakamin ne oldugunu yazmadigi icin okunmuyordu. Yerine
+        # kalem kalem, fark sutunlu ve duz Turkce yorumlu bir tablo kondu.
+        st.markdown("### Tek Sipariş İncelemesi — bu siparişte tam olarak ne değişti?")
         st.markdown(
-            """<div class="card"><p>Kaydırıcılar simülasyon varsayımlarını değiştirir;
-            "Testi Çalıştır" yeni ayarlarla küçük bir simülasyon koşar ve taban sonuçla
-            karşılaştırır. Bu, akademik olarak sensitivity analysis'tir: bir parametre
-            değişince kararlar nasıl değişiyor?</p></div>""",
+            '<div class="card"><p>Buraya kadarki tüm rakamlar <b>5.000 siparişin toplamı veya '
+            "ortalamasıydı</b>. Burada ise <b>tek bir siparişi</b> seçip, iki karar kuralının o "
+            "siparişte ne yaptığını "
+            "ve maliyet farkının hangi kalemden doğduğunu birebir görürsünüz.</p>"
+            "<p><b>Önemli — hangisi gerçekte uygulanıyor?</b> Sistem her siparişte "
+            "<b>Optimizasyon</b> kuralını çalıştırır; stoğu düşen, kutusu çıkan ve raporlanan "
+            "karar odur. <b>En Yakın Depo</b> hiçbir siparişe uygulanmaz — yalnızca "
+            "<u>&quot;eski/sezgisel kural kullanılsaydı ne olurdu?&quot;</u> sorusunun hesabıdır, "
+            "yani karşılaştırma tabanıdır.</p>"
+            "<p>• <b>✅ Optimizasyon (uygulanan):</b> sepetin tamamı için toplam maliyeti en düşük "
+            "depo kombinasyonu.<br>"
+            "• <b>❌ En Yakın Depo (uygulanmayan taban):</b> her ürün için, o ürünü stokta "
+            "bulunduran en yakın depo.</p>"
+            "<p>Aşağıdaki tablodaki her satır maliyet motorunun bir kalemidir; <b>Fark</b> sütunu "
+            "o kalemde uygulanan kararın kazandırdığı (+) veya bilinçli olarak fazladan harcadığı "
+            "(−) tutardır.</p></div>",
             unsafe_allow_html=True,
         )
+        wf_ids = order_ids[:200]
+        wf_sel = st.selectbox("İncelenecek sipariş", wf_ids, index=5)
+        wf = order_explanation(wf_sel)
+        wf_ex = wf["explanation"]
+        wf_order = wf["order"]
+        near_bd = wf_ex.nearest_breakdown
+        opt_bd = wf_ex.breakdown
+        near_res = wf["results"]["NearestAvailable"]
+        opt_res = wf["results"]["Optimizer"]
+
+        wf_basket = ", ".join(f"{i.sku} × {i.quantity}" for i in wf_order.items)
+        wf_gain_head = near_res.estimated_cost - opt_res.estimated_cost
+        # Hangi karar UYGULANDI, hangisi sadece kiyas: acikca isaretlenir.
+        st.markdown(
+            f'<div class="card"><h4>{wf_sel} — sepet: {wf_basket}</h4>'
+            '<div style="border-left:5px solid #1E8449;background:#EAF5EC;padding:10px 14px;'
+            'border-radius:8px;margin:10px 0;">'
+            '<p style="margin:0 0 4px 0;"><b>✅ SİSTEMİN UYGULADIĞI KARAR — Optimizasyon</b></p>'
+            f"<p style=\"margin:0;\">Depo(lar): "
+            f"<b>{', '.join(a.warehouse_id for a in opt_res.assignments) or 'karşılanamadı'}</b> → "
+            f"{opt_res.warehouse_count} kutu, {tr(opt_res.total_distance)} km, "
+            f"toplam <b>{tr(opt_res.estimated_cost)} birim</b></p></div>"
+            '<div style="border-left:5px solid #C0392B;background:#FBEEEC;padding:10px 14px;'
+            'border-radius:8px;margin:10px 0;">'
+            '<p style="margin:0 0 4px 0;"><b>❌ UYGULANMADI — En Yakın Depo (karşılaştırma '
+            "tabanı)</b></p>"
+            f"<p style=\"margin:0;\">Eski/sezgisel kural kullanılsaydı: "
+            f"<b>{', '.join(a.warehouse_id for a in near_res.assignments) or 'karşılanamadı'}</b> → "
+            f"{near_res.warehouse_count} kutu, {tr(near_res.total_distance)} km, "
+            f"toplam <b>{tr(near_res.estimated_cost)} birim</b></p></div>"
+            + (
+                f'<p style="color:#1E8449;margin:0;"><b>Bu siparişte fark: '
+                f"{tr(wf_gain_head)} birim optimizasyon lehine.</b></p>"
+                if wf_gain_head > 0.05 else
+                (f'<p style="color:#C0392B;margin:0;"><b>Bu siparişte fark: '
+                 f"{tr(abs(wf_gain_head))} birim optimizasyon aleyhine</b> — sebebi aşağıda "
+                 "açıklanıyor.</p>"
+                 if wf_gain_head < -0.05 else
+                 '<p style="margin:0;"><b>Bu siparişte iki kural da aynı kararı verdi; '
+                 "maliyet farkı yok.</b></p>")
+            )
+            + '<p style="font-size:12px;color:#5b6472;margin-top:8px;">Aşağıdaki tabloda '
+            "<b>Fark</b> sütunu = kırmızı kutunun kalemi eksi yeşil kutunun kalemi. Artı değer, "
+            "sistemin uyguladığı kararın o kalemde kazandırdığı tutardır.</p></div>",
+            unsafe_allow_html=True,
+        )
+
+        comps = [
+            ("Gönderi çıkış (dispatch)", near_bd.dispatch, opt_bd.dispatch,
+             "her gönderi için bir kez alınan sabit çıkış maliyeti"),
+            ("Paketleme", near_bd.packaging, opt_bd.packaging,
+             "her gönderi için bir koli/paketleme maliyeti"),
+            ("Mesafe", near_bd.distance, opt_bd.distance,
+             "kat edilen toplam km × km birim maliyeti"),
+            ("Sürücü / süre", near_bd.time, opt_bd.time,
+             "yolda geçen sürenin sürücü ve zaman maliyeti"),
+            ("Toplama (picking)", near_bd.picking, opt_bd.picking,
+             "depoda her sipariş satırını raftan toplama işçiliği"),
+            ("Yol geçiş (toll)", near_bd.toll, opt_bd.toll,
+             "köprü/otoyol geçiş ücreti"),
+            ("Bölme yükü (parçalama cezası)", near_bd.split, opt_bd.split,
+             "siparişin birden çok kutuya bölünmesinin, faturada görünmeyen yükü"),
+            ("Stok kıtlığı riski", near_bd.scarcity, opt_bd.scarcity,
+             "emniyet stoğunun altına düşmenin cezası"),
+            ("SLA cezası", near_bd.sla, opt_bd.sla,
+             "teslim süresi taahhüdünün aşılması"),
+            ("Stok taşıma", near_bd.holding, opt_bd.holding,
+             "çekilen stoğun bağladığı sermaye"),
+            ("Kargo (desi tarifesi)", near_bd.kargo, opt_bd.kargo,
+             "ürün ölçülerinden hesaplanan desi üzerinden kargo firması ücreti"),
+            ("Karşılanamayan ceza", near_bd.unfulfilled, opt_bd.unfulfilled,
+             "sepetten karşılanamayan adetlerin cezası"),
+        ]
+        wf_rows = []
+        for label, nv, ov, meaning in comps:
+            if abs(nv) < 0.005 and abs(ov) < 0.005:
+                continue
+            d = nv - ov
+            wf_rows.append({
+                "Maliyet kalemi": label,
+                "Bu kalem ne demek": meaning,
+                "❌ En Yakın Depo (uygulanmadı)": round(nv, 2),
+                "✅ Optimizasyon (uygulanan)": round(ov, 2),
+                "Fark": round(d, 2),
+                "Yorum": "tasarruf" if d > 0.005 else ("bilinçli ek maliyet" if d < -0.005 else "aynı"),
+            })
+        wf_rows.append({
+            "Maliyet kalemi": "TOPLAM",
+            "Bu kalem ne demek": "yukarıdaki kalemlerin toplamı",
+            "❌ En Yakın Depo (uygulanmadı)": round(near_bd.total(), 2),
+            "✅ Optimizasyon (uygulanan)": round(opt_bd.total(), 2),
+            "Fark": round(near_bd.total() - opt_bd.total(), 2),
+            "Yorum": "net",
+        })
+        st.dataframe(pd.DataFrame(wf_rows), use_container_width=True, hide_index=True)
+
+        wf_gain = near_bd.total() - opt_bd.total()
+        if abs(wf_gain) < 0.05:
+            wf_msg = (
+                "Bu siparişte iki kural <b>aynı kararı</b> verdi; maliyet farkı yok. "
+                "5.000 siparişin çoğunda durum budur — tasarruf, kuralların ayrıştığı "
+                f"{exec_summary.orders_changed:,} siparişten gelir. Farklı bir sipariş seçerek "
+                "ayrışan örnekleri görebilirsiniz."
+            )
+        elif wf_gain > 0:
+            drv = max((r for r in wf_rows if r["Maliyet kalemi"] != "TOPLAM"),
+                      key=lambda r: r["Fark"], default=None)
+            extra = ""
+            if near_res.warehouse_count != opt_res.warehouse_count:
+                extra = (
+                    f" Mekanizma: taban kuralı siparişi {near_res.warehouse_count} gönderiye "
+                    f"bölüyordu, optimizasyon {opt_res.warehouse_count} gönderi ile çözdü."
+                )
+            wf_msg = (
+                f"Bu siparişte optimizasyon <b>{tr(wf_gain)} birim tasarruf</b> sağladı. "
+                f"En büyük katkı <b>{drv['Maliyet kalemi']}</b> kaleminden geliyor "
+                f"({tr(drv['Fark'])} birim).{extra}"
+            )
+        else:
+            # Optimizasyonun daha pahali cikmasinin GERCEK sebebini soyle: en sik
+            # sebep maliyet degil, v5 kritik stok kapisidir (sert kisit). Genel
+            # "SLA olabilir" tahmini yerine olayin kendisi raporlanir.
+            if opt_res.critical_gate_applied or opt_res.critical_fallback_used:
+                cause = (
+                    " <b>Sebep: kritik stok koruması.</b> Taban kuralının seçtiği ucuz depo, "
+                    "bu ürün için eşik altı stokta ve müşteri o deponun koruma yarıçapı dışında "
+                    "kaldığı için optimizasyon oradan gönderim yapamadı. Bu bilinçli bir takastır: "
+                    "bu siparişte birkaç birim fazla ödenir, buna karşılık o deponun yakın "
+                    "çevresindeki müşterilere karşı stoksuz kalma riski önlenir. Eşik ve yarıçap "
+                    "değerleri <code>config/simulation.yaml → critical_stock</code> bölümünde "
+                    "tanımlıdır."
+                )
+            else:
+                cause = (
+                    " Olası sebepler: emniyet stoğunu korumak (Stok kıtlığı riski satırı), "
+                    "teslim süresi taahhüdünü tutturmak (SLA satırı) veya desi/kargo tarifesinin "
+                    "daha ucuz çıktığı bir depo (Kargo satırı). Yukarıdaki tabloda Fark sütunu "
+                    "negatif olan satırlar bu takası gösterir."
+                )
+            wf_msg = (
+                f"Bu siparişte optimizasyonun maliyeti tabandan <b>{tr(abs(wf_gain))} birim "
+                "yüksek</b>. Bu tek başına hata değildir — optimizasyon toplam maliyeti 5.000 "
+                "sipariş genelinde düşürür, tek tek her siparişte değil." + cause
+            )
+        st.markdown(f'<div class="explain"><b>Bu siparişin okuması:</b> {wf_msg}</div>',
+                    unsafe_allow_html=True)
+
+        # ---- Senaryo karsilastirmasi ----------------------------------------
+        st.markdown("### Senaryo Karşılaştırması — sonuç hangi koşullarda değişir?")
+        scenario_csv = PROJECT_ROOT / "data" / "outputs" / "scenario_comparison.csv"
+        st.markdown(
+            '<div class="card"><h4>Bu tablo tam olarak neyi karşılaştırıyor?</h4>'
+            "<p>Yukarıdaki tüm sonuçlar <b>tek bir dünya varsayımı</b> altında üretildi: belirli bir "
+            "stok bolluğu, belirli bir stoksuz kalma oranı, belirli maliyet katsayıları. Haklı bir "
+            "itiraz şudur: <i>'Bu sonuç sadece seçtiğiniz varsayımlar yüzünden mi çıkıyor?'</i></p>"
+            "<p>Senaryo karşılaştırması bu itirazı cevaplar. <b>Aynı üç karar kuralı</b> "
+            "(En Yakın Depo / Açgözlü / Optimizasyon), <b>bilerek değiştirilmiş dünyalarda</b> "
+            "baştan çalıştırılır. Her senaryoda üç kural da yeniden koşar; böylece "
+            "<b>senaryolar arası değil, her senaryonun KENDİ İÇİNDE kurallar arası</b> fark okunur.</p>"
+            "<p><b>Doğru okuma:</b> Bir satırı diğer senaryonun satırıyla kıyaslamayın (farklı "
+            "dünyalar, farklı stok seviyeleri — rakamlar kıyaslanabilir değildir). Her senaryo "
+            "bloğunda <u>Optimizasyon satırının, En Yakın Depo satırına göre</u> ne kadar iyi "
+            "olduğuna bakın. Optimizasyon her senaryoda önde çıkıyorsa sonuç sağlamdır; bazı "
+            "senaryolarda avantaj kayboluyorsa, o koşullarda bu yatırımın getirisi düşüktür.</p>"
+            "</div>",
+            unsafe_allow_html=True,
+        )
+        scenario_desc = {
+            "A_healthy_inventory": "Sağlıklı stok — depolarda geniş SKU kapsamı, stoksuz kalma çok düşük. "
+                                   "İyimser durum: sepetler zaten tek depodan kapanabiliyor.",
+            "B_inventory_fragmentation": "Stok dağınıklığı — ürünler depolara serpilmiş, kapsama düşük. "
+                                         "Siparişi tek depodan kapatmak zor; parçalanma baskısı yüksek.",
+            "C_high_stockout": "Yüksek stoksuzluk — sık stoksuz kalma ve dar stok bantları. "
+                               "Karşılama oranının en çok zorlandığı senaryo.",
+            "D_strong_copurchase": "Güçlü birlikte satın alma — sepetlerde çok ürünlü, birbirine bağlı "
+                                   "kombinasyonlar artıyor. Sepet büyüdükçe tek depodan kapatmak zorlaşır.",
+            "E_split_is_expensive": "Parçalanma pahalı — bölme yükü ve gönderi çıkış maliyeti "
+                                    "yükseltildi. Birleştirmenin değerini test eder.",
+            "F_distance_is_expensive": "Mesafe pahalı — km birim maliyeti yükseltildi, gönderi sabit "
+                                       "maliyeti düşürüldü. Yakınlığın değerini test eder.",
+        }
+        if scenario_csv.exists():
+            import datetime as _dt
+
+            sc_df = pd.read_csv(scenario_csv, encoding="utf-8-sig")
+            mtime = _dt.datetime.fromtimestamp(scenario_csv.stat().st_mtime)
+            st.warning(
+                f"Bu tablo canlı hesaplanmaz; ayrı bir toplu koşudan gelen dosyadan okunur "
+                f"(`data/outputs/scenario_comparison.csv`, son güncelleme: "
+                f"{mtime:%d.%m.%Y %H:%M}). Konfigürasyon veya sipariş sayısı o tarihten sonra "
+                f"değiştiyse rakamlar üstteki canlı tabloyla örtüşmez. Yenilemek için: "
+                f"`python scripts/compare_strategies.py`"
+            )
+            sc_rows = []
+            for name in sc_df["scenario"].unique():
+                sc_rows.append({"Senaryo": name, "Bu senaryoda ne değişti": scenario_desc.get(name, "—")})
+            st.markdown("**Senaryolar ne anlama geliyor?**")
+            st.dataframe(pd.DataFrame(sc_rows), use_container_width=True, hide_index=True)
+
+            st.markdown("**Her senaryoda kuralların karşılaştırması**")
+            sc_show = sc_df[[
+                "scenario", "strategy", "fulfillment_rate", "split_rate",
+                "average_distance_km", "average_cost_per_order", "total_estimated_cost",
+            ]].rename(columns={
+                "scenario": "Senaryo", "strategy": "Karar kuralı",
+                "fulfillment_rate": "Karşılama oranı", "split_rate": "Parçalanma oranı",
+                "average_distance_km": "Ort. mesafe (km)",
+                "average_cost_per_order": "Ort. maliyet/sipariş",
+                "total_estimated_cost": "Toplam maliyet",
+            }).replace(STRATEGY_TR)
+            st.dataframe(sc_show, use_container_width=True, hide_index=True)
+
+            # Senaryo bazinda Optimizasyon vs En Yakin Depo ozeti
+            summary_rows = []
+            for name, grp in sc_df.groupby("scenario", sort=False):
+                try:
+                    n = grp[grp["strategy"] == "NearestAvailable"].iloc[0]
+                    o = grp[grp["strategy"] == "Optimizer"].iloc[0]
+                except IndexError:
+                    continue
+                cost_gain = (n["average_cost_per_order"] - o["average_cost_per_order"]) / n["average_cost_per_order"] * 100 \
+                    if n["average_cost_per_order"] else 0.0
+                split_gain = (n["split_rate"] - o["split_rate"]) / n["split_rate"] * 100 if n["split_rate"] else 0.0
+                summary_rows.append({
+                    "Senaryo": name,
+                    "Maliyet kazancı (%)": round(cost_gain, 1),
+                    "Parçalanma azalması (%)": round(split_gain, 1),
+                    "Sonuç": "Optimizasyon önde" if cost_gain > 0.5
+                             else ("fark yok" if cost_gain > -0.5 else "Optimizasyon geride"),
+                })
+            st.markdown("**Özet — her senaryoda Optimizasyon, En Yakın Depo'ya göre nerede?**")
+            st.dataframe(pd.DataFrame(summary_rows), use_container_width=True, hide_index=True)
+            st.markdown(
+                '<div class="explain"><b>Nasıl okunur:</b> Bu son tablo tek soruyu cevaplar — '
+                "<i>optimizasyonun avantajı şansa mı bağlı?</i> Tüm satırlarda 'Optimizasyon önde' "
+                "yazıyorsa avantaj varsayımlara duyarlı değildir. Bir senaryoda kazanç sıfıra "
+                "yaklaşıyorsa, o koşulda (örneğin stok zaten her yerde bolsa) sezgisel kural da "
+                "yeterlidir; yatırımın karşılığı stoğun dağınık olduğu ve parçalanmanın pahalı "
+                "olduğu koşullarda ortaya çıkar.</div>",
+                unsafe_allow_html=True,
+            )
+        else:
+            st.info(
+                "Senaryo dosyası henüz üretilmemiş. Oluşturmak için: "
+                "`python scripts/compare_strategies.py`"
+            )
+
+    # ===================================================================
+
+    # ===================================================================
+    with t5:
+        st.subheader("Ne Olurdu Testi — \"Şu varsayımı değiştirsem sonuç değişir miydi?\"")
+
+        base_avg = comparison.metrics["Optimizer"].average_cost_per_order
+        st.markdown(
+            '<div class="card"><h4>Bu ekran ne işe yarar?</h4>'
+            "<p>Buraya kadarki tüm sonuçlar <b>bizim seçtiğimiz maliyet varsayımlarıyla</b> "
+            "hesaplandı: kilometre başına şu kadar, her kutu için şu kadar, stoksuz kalmanın "
+            "cezası bu kadar. Bu noktada sorulması gereken soru şudur: "
+            "<i>bu varsayımlar yanlış çıkarsa sonuç geçerliliğini yitirir mi?</i></p>"
+            "<p>Bu ekran o soruyu test eder. İlgili kaydırıcının değeri değiştirilip <b>Testi "
+            "Çalıştır</b> seçildiğinde sistem <u>simülasyonu yeni varsayımla yeniden "
+            "çalıştırır</u> ve sonucu taban koşuyla yan yana sunar.</p>"
+            "<p><b>Bu testten elde edilen iki çıktı vardır:</b><br>"
+            "1) <b>Dayanıklılık kanıtı:</b> Bir varsayım iki katına çıkarıldığında dahi optimizasyon "
+            "taban kuralının önünde kalıyorsa, sonuç o varsayıma bağlı değildir; bulgu "
+            "savunulabilir demektir.<br>"
+            "2) <b>Hangi kalem belirleyici:</b> Bir parametre değiştiğinde sonuç belirgin şekilde "
+            "değişiyorsa, o kalemin sahadaki gerçek değerinin <b>doğru ölçülmesi</b> gerekir. "
+            "Sonuç neredeyse hiç değişmiyorsa o kalem karar açısından belirleyici değildir.</p></div>",
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            '<div class="explain"><b>Önce birim sorusu: "simülasyon birimi" nedir?</b><br>'
+            "Bu proje gerçek Özdilek tarifesi kullanmadığı için hiçbir rakam TL değildir; "
+            "hepsi <b>aynı ölçekte, kendi içinde tutarlı</b> yapay bir para birimidir "
+            "(\"simülasyon birimi\"). Ölçeği tutturmak için tek referans şudur: bu koşuda "
+            f"<b>ortalama bir sipariş {tr(base_avg, 0)} birime mal oluyor</b>. Yani 15 birimlik "
+            "birimlik bir bölme yükü, ortalama siparişin yaklaşık "
+            f"%{tr(15 / base_avg * 100, 1)}'i kadardır. Gerçek TL karşılığı istenirse tüm "
+            "kalemler tek bir katsayıyla çarpılır; oranlar ve sıralama değişmez.</div>",
+            unsafe_allow_html=True,
+        )
+
+        def param_note(text: str) -> None:
+            st.markdown(
+                f'<div style="font-size:12px;color:#5b6472;margin:-8px 0 14px 2px;'
+                f'border-left:3px solid #d7dbe0;padding-left:8px;">{text}</div>',
+                unsafe_allow_html=True,
+            )
+
         col1, col2 = st.columns(2)
         with col1:
-            st.markdown("**Maliyet Ayarları**")
+            st.markdown("**Maliyet Ayarları** — bir gönderinin neye mal olduğu")
+
             c_km = st.slider("Km ücreti", 0.0, 5.0, float(config.get("cost.cost_per_km", 1.2)), 0.1)
-            c_fixed = st.slider("Gönderim çıkış (dispatch)", 0.0, 50.0, float(config.get("cost.dispatch_cost", 10.0)), 1.0)
-            c_split = st.slider("Parçalama cezası", 0.0, 100.0, float(config.get("cost.split_penalty", 15.0)), 1.0)
+            param_note(
+                f"<b>Birim:</b> simülasyon birimi / kilometre. <b>Şu an {tr(c_km, 1)}</b> → "
+                f"100 km'lik bir gönderinin yol kalemi {tr(100 * c_km, 0)} birim.<br>"
+                "<b>Ne test eder:</b> Yakıt/nakliye pahalanırsa ne olur? Yükseltirseniz mesafe "
+                "ağırlık kazanır, sistem <u>daha yakın</u> depoları tercih etmeye başlar ve "
+                "parçalanma yeniden artabilir (yakın ama eksik depolar cazip hale gelir)."
+            )
+
+            c_fixed = st.slider("Gönderi çıkış (dispatch)", 0.0, 50.0, float(config.get("cost.dispatch_cost", 10.0)), 1.0)
+            param_note(
+                f"<b>Birim:</b> simülasyon birimi / gönderi (sabit, mesafeden bağımsız). "
+                f"<b>Şu an {tr(c_fixed, 0)}</b> → bir siparişi 3 kutuya bölmek, sırf bu kalemden "
+                f"{tr(3 * c_fixed, 0)} birim demektir.<br>"
+                "<b>Ne test eder:</b> Kutu başına sabit yük (irsaliye, elleçleme, kargo kabul) "
+                "yüksekse birleştirmenin değeri artar. Bu değer yükseltildiğinde optimizasyonun "
+                "taban kuralına olan farkının açılması beklenir."
+            )
+
+            c_split = st.slider("Bölme yükü (parçalama cezası)", 0.0, 100.0, float(config.get("cost.split_penalty", 15.0)), 1.0)
+            param_note(
+                f"<b>Birim:</b> simülasyon birimi / <u>ek</u> gönderi. <b>Şu an {tr(c_split, 0)}</b> "
+                f"→ 1 kutu: 0, 2 kutu: {tr(c_split, 0)}, 3 kutu: {tr(2 * c_split, 0)} birim.<br>"
+                "<b>Ne test eder:</b> Bu, kutu maliyetinin <u>ötesindeki</u> görünmeyen yüktür: "
+                "müşteri memnuniyetsizliği, ikinci teslimat takibi, artan iade riski, çağrı "
+                "merkezi. Bu sayıyı ne kadar yüksek koyarsanız \"parçalanmayı önlemek\" o kadar "
+                "değerli hale gelir. Kurumun bu yükü nasıl değerlendirdiğine dair bir tahmin girilerek "
+                "sonucun ne kadar değiştiği ölçülebilir."
+            )
+
             c_pack = st.slider("Paketleme", 0.0, 50.0, float(config.get("cost.packaging_cost_per_shipment", 5.0)), 1.0)
+            param_note(
+                f"<b>Birim:</b> simülasyon birimi / gönderi. <b>Şu an {tr(c_pack, 0)}</b> → koli, "
+                "dolgu, bant, etiket. Her ek kutu bu bedeli bir kez daha ödetir."
+            )
+
             c_driver = st.slider("Sürücü saatlik ücreti", 0.0, 300.0, float(config.get("cost.driver_cost_per_hour", 120.0)), 10.0)
+            param_note(
+                f"<b>Birim:</b> simülasyon birimi / saat. <b>Şu an {tr(c_driver, 0)}</b> → "
+                f"dakikada {tr(c_driver / 60, 2)} birim; 90 dakikalık bir sevkiyat "
+                f"{tr(c_driver / 60 * 90, 0)} birim sürücü maliyeti demektir.<br>"
+                "<b>Ne test eder:</b> Zaman maliyeti yüksekse trafik/süre öne çıkar; sistem "
+                "kilometre olarak uzak ama <u>süre olarak</u> hızlı depolara kayar."
+            )
+
         with col2:
-            st.markdown("**Stok ve Risk Ayarları**")
+            st.markdown("**Stok ve Risk Ayarları** — deponun elindeki mal ve onu koruma isteği")
+
             c_scarcity = st.slider("Stok kıtlığı ceza ağırlığı", 0.0, 300.0, float(config.get("inventory.scarcity_penalty_weight", 60.0)), 10.0)
+            param_note(
+                f"<b>Birim:</b> simülasyon birimi / emniyet stoğunun altına düşülen adet. "
+                f"<b>Şu an {tr(c_scarcity, 0)}</b> → bir karar emniyet stoğunun 2 adet altına "
+                f"iniyorsa yaklaşık {tr(2 * c_scarcity, 0)} birim ceza yazılır (A/B/C çarpanıyla "
+                "değişir; A ürününde daha ağır).<br>"
+                "<b>Ne test eder:</b> \"Stoğu korumak\" ile \"bugünkü siparişi ucuza göndermek\" "
+                "arasındaki dengeyi. 0 yaparsanız sistem stoğu umursamaz, en ucuzu seçer. "
+                "Yükseltirseniz stoğu korumak için <u>bilerek daha pahalı</u> depolara gider."
+            )
+
             c_safety = st.slider("Safety stock oranı (%)", 0.0, 0.5, float(config.get("inventory.safety_stock_percent", 0.15)), 0.05)
-            c_carrier = st.slider("Kargo tarife çarpanı", 0.5, 3.0, float(config.get("shipping.tariff_multiplier", 1.0)), 0.1,
-                                  help="SENTETİK duyarlılık: tüm kargo firması fiyatlarını çarpar (ör. MNG pahalılaşırsa sistem Yurtiçi'ne kayar mı?)")
+            param_note(
+                f"<b>Birim:</b> oran (0–0,5). <b>Şu an {tr(c_safety, 2)}</b> → her deponun her "
+                f"üründeki stoğunun %{tr(c_safety * 100, 0)}'i <u>dokunulmaz rezerv</u> sayılır; "
+                "sipariş karşılamada kullanılabilir sayılmaz.<br>"
+                "<b>Ne test eder:</b> Temkinli stok politikasının bedeli. Yükseltirseniz "
+                "kullanılabilir stok azalır → karşılama oranı düşer ve parçalanma artar. "
+                "Bu kaydırıcı, stok politikasındaki temkin düzeyinin sayısal karşılığıdır."
+            )
+
+            c_carrier = st.slider("Kargo tarife çarpanı", 0.5, 3.0, float(config.get("shipping.tariff_multiplier", 1.0)), 0.1)
+            param_note(
+                f"<b>Birim:</b> çarpan. <b>Şu an {tr(c_carrier, 1)}</b> → "
+                + ("tarife tablosundaki fiyatlar aynen kullanılıyor."
+                   if abs(c_carrier - 1.0) < 0.05 else
+                   f"tüm kargo firmalarının fiyatı %{tr(abs(c_carrier - 1) * 100, 0)} "
+                   + ("artırıldı." if c_carrier > 1 else "düşürüldü."))
+                + "<br><b>Ne test eder:</b> Kargo zammı senaryosu. Kargo, toplam maliyetin en "
+                "büyük kalemidir; pahalandığında sistem küçük desili/farklı firmaya uygun "
+                "kombinasyonlara kayar mı, yoksa karar değişmez mi?"
+            )
+
+            st.markdown(
+                '<div style="font-size:12px;color:#5b6472;margin:6px 0 2px 2px;">'
+                "<b>Aşağıdaki üç kaydırıcı için — A / B / C nedir?</b> Ürünler satış hızına göre "
+                "sınıflanır: <b>A</b> = az çeşit, çok satan (hızlı devreden); <b>B</b> = orta; "
+                "<b>C</b> = çok çeşit, az satan (yavaş devreden). Değer bir <u>olasılıktır</u>: "
+                "0,05 demek, o gruptaki ürünlerin bir depoda stoksuz bulunma ihtimali %5 demek."
+                "</div>",
+                unsafe_allow_html=True,
+            )
             so_a = st.slider("A ürünü stok yokluğu", 0.0, 0.5, float(config.get("inventory.stockout_probability.A", 0.05)), 0.01)
             so_b = st.slider("B ürünü stok yokluğu", 0.0, 0.6, float(config.get("inventory.stockout_probability.B", 0.15)), 0.01)
             so_c = st.slider("C ürünü stok yokluğu", 0.0, 0.7, float(config.get("inventory.stockout_probability.C", 0.35)), 0.01)
+            param_note(
+                f"<b>Şu an:</b> A %{tr(so_a * 100, 0)} · B %{tr(so_b * 100, 0)} · "
+                f"C %{tr(so_c * 100, 0)} ihtimalle stoksuz.<br>"
+                "<b>Ne test eder:</b> Bu üç değer, depolardaki stok disiplinini temsil eder. Üçünü "
+                "birlikte yükseltmek, stoğun daha dağınık ve eksik olduğu bir düzeni modellemek "
+                "demektir; beklenen sonuç karşılama oranının düşmesi ve parçalanmanın artmasıdır. "
+                "Belirleyici olan, bu zorlaştırılmış koşulda dahi optimizasyonun taban kuralının "
+                "önünde kalıp kalmadığıdır."
+            )
+
         n_orders = st.slider("Test sipariş sayısı", 200, 2000, 600, 100)
+        param_note(
+            f"<b>Birim:</b> adet sipariş. <b>Şu an {tr(n_orders, 0)}</b> — taban koşu "
+            f"{tr(comparison.metrics['Optimizer'].total_orders, 0)} siparişle yapıldı. Test "
+            "küçük tutulur ki sonuç saniyeler içinde gelsin. <b>Dikkat:</b> bu yüzden test "
+            "sütunundaki mutlak rakamlar taban sütunuyla birebir kıyaslanmamalı; bakılacak şey "
+            "<u>test içindeki stratejiler arası fark</u> ve değişimin <u>yönüdür</u>. Kesin "
+            "rakam gerekiyorsa 2000'e çekin."
+        )
+
         if st.button("Testi Çalıştır", type="primary"):
             with st.spinner("Test simülasyonu çalışıyor..."):
                 scenario = run_quick_scenario(
@@ -1019,27 +1924,51 @@ def main() -> None:
                 b = base[base["strategy"] == name].iloc[0]
                 s = scenario[scenario["strategy"] == name].iloc[0]
                 rows_w.append({
-                    "Strateji": STRATEGY_TR[name],
+                    "Karar kuralı": STRATEGY_TR[name],
                     "Taban parçalanma (%)": round(b["split_rate"] * 100, 2),
                     "Test parçalanma (%)": round(s["split_rate"] * 100, 2),
                     "Taban maliyet/sipariş": round(b["average_cost_per_order"], 2),
                     "Test maliyet/sipariş": round(s["average_cost_per_order"], 2),
                     "Test karşılama (%)": round(s["fulfillment_rate"] * 100, 2),
                 })
-            st.markdown("### Taban vs Test")
+            st.markdown("### Sonuç — Taban koşu vs Test koşusu")
             st.dataframe(pd.DataFrame(rows_w), use_container_width=True, hide_index=True)
+
             b_o = base[base["strategy"] == "Optimizer"].iloc[0]
+            b_n = base[base["strategy"] == "NearestAvailable"].iloc[0]
             s_o = scenario[scenario["strategy"] == "Optimizer"].iloc[0]
+            s_n = scenario[scenario["strategy"] == "NearestAvailable"].iloc[0]
+
+            def _edge(near_row, opt_row) -> float:
+                """Optimizasyonun En Yakin Depo tabanina karsi maliyet ustunlugu (%)."""
+                nc = float(near_row["average_cost_per_order"])
+                return (nc - float(opt_row["average_cost_per_order"])) / nc * 100 if nc else 0.0
+
+            base_edge = _edge(b_n, b_o)
+            edge = _edge(s_n, s_o)
+            verdict = (
+                "Optimizasyonun üstünlüğü bu varsayım altında da <b>korunuyor</b> — sonuç "
+                "seçtiğiniz parametreye bağlı değil."
+                if edge > 0.5 else
+                "Bu varsayım altında optimizasyonun üstünlüğü <b>kayboluyor</b>. Bu önemli bir "
+                "bulgudur: bu koşulda sezgisel kural da yeterlidir, yatırımın karşılığı yoktur."
+            )
             st.markdown(
-                f'<div class="explain"><b>Yorum:</b> Parçalanma '
-                f"{s_o['split_rate'] - b_o['split_rate']:+.2f} puan, maliyet/sipariş "
-                f"{s_o['average_cost_per_order'] - b_o['average_cost_per_order']:+.2f} birim değişti. "
-                "Negatif = iyileşme, pozitif = kötüleşme.</div>",
+                '<div class="explain"><b>Nasıl okunur:</b><br>'
+                f"1) <b>Optimizasyonun tabana karşı üstünlüğü:</b> taban koşuda "
+                f"%{tr(base_edge)} ucuzdu; bu testte %{tr(edge)} ucuz. {verdict}<br>"
+                f"2) <b>Değişimin yönü:</b> Optimizasyonda parçalanma "
+                f"{tr((s_o['split_rate'] - b_o['split_rate']) * 100)} puan, sipariş başına "
+                f"maliyet {tr(s_o['average_cost_per_order'] - b_o['average_cost_per_order'])} "
+                "birim değişti (eksi = iyileşme, artı = kötüleşme).<br>"
+                f"3) <b>Karşılama oranı:</b> testte %{tr(s_o['fulfillment_rate'] * 100)}. "
+                "Bu oran ciddi düştüyse maliyet iyileşmesi aldatıcıdır — sistem ucuzlamamış, "
+                "sadece daha az sipariş karşılamıştır. Önce bu satıra bakın.</div>",
                 unsafe_allow_html=True,
             )
 
     # ===================================================================
-    with t8:
+    with t6:
         st.subheader("Sık Sorulan Sorular ve Metodoloji")
         faqs = [
             ("Parçalanma oranı nedir, neden önemli?",
@@ -1047,7 +1976,8 @@ def main() -> None:
              "paketleme maliyeti demektir. Azaltmak = daha az maliyet."),
             ("Neden bazı siparişler karşılanamıyor?",
              "Varsayımsal stok yokluğu (A %5, B %15, C %35) nedeniyle ürün hiçbir depoda yoksa "
-             "sipariş karşılanamaz. 7. sekmeden olasılıkları 0'a çekerek karşılama %100'e yaklaşır."),
+             "sipariş karşılanamaz. Ne Olurdu Testi sekmesinden stok yokluğu "
+             "olasılıklarını 0'a çekerek karşılama %100'e yaklaşır."),
             ("Maliyet birimi TL mi?",
              "Hayır, simülasyon birimidir. Gerçek tarifeler gelene kadar göreceli karşılaştırma içindir."),
             ("Haritalardaki çizgiler neden düz?",

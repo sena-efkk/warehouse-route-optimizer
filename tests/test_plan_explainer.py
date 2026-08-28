@@ -113,7 +113,13 @@ class TestPlanExplanation:
         # narrative numbers must match the actual totals
         diff = plans[1].total_cost - plans[0].total_cost
         assert abs(comparison["difference"] - diff) < 0.5
-        assert str(round(diff, 1)) in comparison["narrative"] or f"{diff:.1f}" in comparison["narrative"]
+        # anlati Turkce sayi bicimi kullanir (binlik '.', ondalik ',')
+        narrative = comparison["narrative"]
+        tr_number = f"{diff:,.1f}".replace(",", "\x00").replace(".", ",").replace("\x00", ".")
+        assert tr_number in narrative, f"{tr_number!r} not in {narrative!r}"
         # metric table contains the real totals
-        totals = [r for r in comparison["rows"] if r["Metrik"] == "Toplam maliyet"]
-        assert totals and float(totals[0]["Seçilen"]) == plans[0].total_cost
+        totals = [r for r in comparison["rows"] if r["Metrik"].startswith("TOPLAM MALİYET")]
+        assert totals and float(totals[0]["#1 (seçilen)"]) == plans[0].total_cost
+        assert float(totals[0]["#2 (alternatif)"]) == plans[1].total_cost
+        # her satirda fark sutunu olmali (yonetici okunabilirligi)
+        assert all("Fark" in r for r in comparison["rows"])
